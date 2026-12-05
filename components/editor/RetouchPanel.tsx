@@ -1,13 +1,11 @@
 import React from 'react';
 import { useTranslation } from '../../contexts/LanguageContext';
-import { SEGMENT_TOTAL_BYTES } from '../../utils/segmentModel';
 import type { InpaintContext } from '../../utils/inpaintMath';
 import type { RetouchTool } from './CanvasViewport';
 import { PanelSection, Range, Segmented } from './ui';
 
 export type LassoStatus =
   | { state: 'idle' }
-  | { state: 'downloading'; loaded: number; total: number }
   | { state: 'reading' }
   | { state: 'ready' }
   | { state: 'error'; message: string };
@@ -46,8 +44,6 @@ interface RetouchPanelProps {
   onUndo: () => void;
 }
 
-const mb = (bytes: number) => `${Math.round(bytes / 1_000_000)} MB`;
-
 const LassoControls: React.FC<LassoProps & { strength: number; onStrengthChange: (v: number) => void }> = (props) => {
   const { t } = useTranslation();
   const { status } = props;
@@ -55,17 +51,6 @@ const LassoControls: React.FC<LassoProps & { strength: number; onStrengthChange:
   return (
     <div className="space-y-4">
       <p className="text-[12px] leading-relaxed text-ink-300">{t.lasso_hint}</p>
-      {status.state === 'downloading' && (
-        <div>
-          <div className="mb-1.5 flex justify-between text-[11px] text-ink-300">
-            <span>{t.lasso_downloading}</span>
-            <span className="font-mono tabular-nums">{Math.round((status.loaded / Math.max(1, status.total)) * 100)} %</span>
-          </div>
-          <div className="h-[3px] overflow-hidden rounded-full bg-ink-700">
-            <div className="fm-progress h-full rounded-full" style={{ width: `${Math.round((status.loaded / Math.max(1, status.total)) * 100)}%` }} />
-          </div>
-        </div>
-      )}
       {(status.state === 'reading' || props.busy) && (
         <p className="flex items-center gap-2 text-[11px] text-ink-300">
           <span className="fm-spinner" />
@@ -73,9 +58,6 @@ const LassoControls: React.FC<LassoProps & { strength: number; onStrengthChange:
         </p>
       )}
       {status.state === 'error' && <p className="text-[11px] leading-relaxed text-fm-red">{status.message}</p>}
-      {status.state === 'idle' && (
-        <p className="text-[11px] text-ink-500">{t.lasso_first_download.replace('{size}', mb(SEGMENT_TOTAL_BYTES))}</p>
-      )}
 
       {props.objectCount > 0 && props.level !== null && props.levelCount > 1 && (
         <div className="space-y-2">

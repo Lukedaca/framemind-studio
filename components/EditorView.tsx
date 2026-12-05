@@ -9,8 +9,7 @@ import { Segmented } from './editor/ui';
 import type { UploadedFile, EditorAction, History, ManualEdits, View } from '../types';
 import { encodeCanvas, inpaintRegion, inpaintVariantKey, prepareInpaintMask, outputType, type InpaintPatch } from '../services/localInpaint';
 import type { InpaintContext } from '../utils/inpaintMath';
-import { encodeForSegment, loadSegmentModel, renderSegmentMask, segmentAt, type SegmentCandidate } from '../services/localSegment';
-import { SEGMENT_TOTAL_BYTES } from '../utils/segmentModel';
+import { encodeForSegment, renderSegmentMask, segmentAt, type SegmentCandidate } from '../services/localSegment';
 import type { LassoStatus } from './editor/RetouchPanel';
 
 // Jeden objekt vybraný lasem: tři velikosti (část/objekt/celek) a zvolená.
@@ -157,7 +156,6 @@ const EditorView: React.FC<EditorViewProps> = (props) => {
   const [lassoStatus, setLassoStatus] = useState<LassoStatus>({ state: 'idle' });
   const [lassoBusy, setLassoBusy] = useState(false);
   const lassoBusyRef = useRef(false);
-  const segmentLoadedRef = useRef(false);
   const encodedKeyRef = useRef<string | null>(null);
   const encodingRef = useRef<{ key: string; promise: Promise<string | null> } | null>(null);
 
@@ -419,7 +417,7 @@ const EditorView: React.FC<EditorViewProps> = (props) => {
     }
   }, [activeFile, retouchTool, retouchBusy, compareVariants, retouchContext, harmonize, isRetouchCurrent, applyRetouchPatch, addNotification, t, brushHardness, retouchStrength]);
 
-  // Laso: model se stáhne jednou, fotka se „přečte" jednou na každou verzi obsahu.
+  // Laso: fotka se „přečte" (rozloží na dílky) jednou na každou verzi obsahu.
   const ensureEncoded = useCallback(async () => {
     const vp = viewportRef.current;
     const source = vp?.getSourceCanvas();
@@ -429,11 +427,6 @@ const EditorView: React.FC<EditorViewProps> = (props) => {
     // Stejnou verzi už někdo čte (otevření lasa + rychlý klik) — počkat na ni.
     if (encodingRef.current?.key === key) return encodingRef.current.promise;
     const promise = (async () => {
-      if (!segmentLoadedRef.current) {
-        setLassoStatus({ state: 'downloading', loaded: 0, total: SEGMENT_TOTAL_BYTES });
-        await loadSegmentModel((p) => setLassoStatus({ state: 'downloading', loaded: p.loaded, total: p.total }));
-        segmentLoadedRef.current = true;
-      }
       setLassoStatus({ state: 'reading' });
       await encodeForSegment(source, key);
       encodedKeyRef.current = key;
@@ -454,7 +447,7 @@ const EditorView: React.FC<EditorViewProps> = (props) => {
     setLassoStatus({ state: 'error', message: `${t.lasso_error} (${message})` });
   }, [t.lasso_error]);
 
-  // Otevření lasa rovnou připraví model i fotku, ať první klik nečeká.
+  // Otevření lasa rovnou připraví fotku, ať první klik nečeká.
   useEffect(() => {
     if (mode !== 'retouch' || retouchTool !== 'lasso' || retouching) return;
     ensureEncoded().catch(lassoError);
@@ -481,7 +474,7 @@ const EditorView: React.FC<EditorViewProps> = (props) => {
     const ctx = selection.getContext('2d')!;
     for (const obj of lassoObjects) {
       ctx.globalCompositeOperation = obj.subtract ? 'destination-out' : 'source-over';
-      ctx.drawImage(renderSegmentMask(obj.candidates[obj.level].logits, mask.width, mask.height), 0, 0);
+      ctx.drawImage(renderSegmentMask(obj.candidates[obj.level], mask.width, mask.height), 0, 0);
     }
     vp.setMask(selection);
   }, [lassoObjects, retouchTool]);
