@@ -1,0 +1,115 @@
+import React, { useMemo, useRef, useState } from 'react';
+import type { CullingGenre, CullingResult, UploadedFile } from '../types';
+import { CRITERIA, type Criterion } from '../utils/cullingCriteria';
+import { explain, rank, select, standardize } from '../utils/cullingProfile';
+import { forgetProfile, learnShoot, loadProfile } from '../services/cullingProfileStore';
+import { CullingSession } from '../services/cullingSession';
+import { isRawFile, processRawFile } from '../utils/rawProcessor';
+import { getEffectiveDecision } from '../utils/cullingEngine';
+
+interface Props {
+  files: UploadedFile[];
+  cullingMap: Map<string, CullingResult>;
+  genre: CullingGenre;
+  disabled: boolean;
+  tr: (key: string) => string;
+  notify: (message: string, type?: 'info' | 'error') => void;
+  /** Marks the automatic selection (and its reasons) on the results; never changes a decision. */
+  onSelection: (picks: Map<string, { score: number; why: string[] }>) => void;
+}
+
+const criteriaOf = (result?: CullingResult) => result?.metrics.criteria?.version === 1 ? result.metrics.criteria.values as Record<Criterion, number> : undefined;
+const stem = (name: string) => name.replace(/\.[^.]+$/, '').toUpperCase();
+
+/** Automatic selection: what the profile has learned from the photographer's decisions, selecting, and learning. */
+const CullingEyePanel: React.FC<Props> = ({ files, cullingMap, genre, disabled, tr, notify, onSelection }) => {
+  const [profile, setProfile] = useState(loadProfile);
+  const [busy, setBusy] = useState<string | null>(null);
+  const originalsRef = useRef<HTMLInputElement>(null), publishedRef = useRef<HTMLInputElement>(null);
+  const originals = useRef<File[]>([]);
+  const learned = profile.genres[genre];
+  const measured = files.filter(f => criteriaOf(cullingMap.get(f.id)));
+  const candidates = measured.filter(f => getEffectiveDecision(cullingMap.get(f.id)) !== 'reject');
+  const defaultCount = Math.max(1, Math.round(candidates.length * (profile.keepRate[genre] ?? 0.15)));
+  const [count, setCount] = useState<number | null>(null);
+  const decided = useMemo(() => files.filter(f => {
+    const d = cullingMap.get(f.id)?.manualDecision; return d === 'keep' || d === 'reject';
+  }).length, [files, cullingMap]);
+
+  const autoSelect = () => {
+    if (!learned) return;
+    const rows = candidates.map(f => criteriaOf(cullingMap.get(f.id))!);
+    const scores = rank(rows, learned), z = standardize(rows);
+    const chosen = select(scores, candidates.map(f => cullingMap.get(f.id)?.duplicateGroupId), Math.min(candidates.length, count ?? defaultCount));
+    onSelection(new Map(chosen.map(i => [candidates[i].id, {
+      // Only what the photo has more of and the photographer likes: the labels name the "more" side.
+      score: scores[i], why: explain(z[i], learned).filter(c => c.contribution > 0 && z[i][CRITERIA.indexOf(c.criterion)] > 0).map(c => c.criterion),
+    }])));
+    notify(`${tr('cull_eye_selected')}: ${chosen.length}`, 'info');
+  };
+
+  const learnHere = () => {
+    const shoot = { rows: measured.map(f => criteriaOf(cullingMap.get(f.id))!), picked: measured.map(f => {
+      const d = cullingMap.get(f.id)?.manualDecision; return d === 'keep' ? true : d === 'reject' ? false : null;
+    }) };
+    const next = learnShoot(genre, shoot);
+    if (next) { setProfile(next); notify(tr('cull_eye_learned'), 'info'); } else notify(tr('cull_eye_nothing_new'), 'info');
+  };
+
+  /** A finished shoot: every original against the photos the photographer published from it. */
+  const learnArchive = async (published: File[]) => {
+    const pickedNames = new Set(published.map(f => stem(f.name)));
+    const sources = originals.current.filter(f => isRawFile(f) || f.type.startsWith('image/'));
+    if (!sources.length || !pickedNames.size) { notify(tr('cull_eye_archive_empty'), 'error'); return; }
+    const session = new CullingSession(), rows: Record<Criterion, number>[] = [], picked: boolean[] = [];
+    try {
+      for (const [i, file] of sources.entries()) {
+        setBusy(`${tr('cull_eye_archive_progress')} ${i + 1} / ${sources.length}`);
+        try {
+          const image = isRawFile(file) ? await processRawFile(file) : file;
+          rows.push(await session.criteria(image)); picked.push(pickedNames.has(stem(file.name)));
+        } catch { /* unreadable file: skip it, the rest still teaches */ }
+      }
+      const next = learnShoot(genre, { rows, picked });
+      if (next) { setProfile(next); notify(`${tr('cull_eye_learned')} (${picked.filter(Boolean).length} / ${rows.length})`, 'info'); }
+      else notify(tr('cull_eye_nothing_new'), 'info');
+    } finally { session.close(); setBusy(null); originals.current = []; }
+  };
+
+  const directory = { webkitdirectory: '', directory: '' } as Record<string, string>;
+  return <details className="rounded-2xl border border-border-subtle bg-elevated/40 p-3.5 space-y-3" data-testid="culling-eye">
+    <summary className="cursor-pointer text-[11px] font-bold uppercase tracking-widest text-ink-300 select-none">{tr('cull_eye_title')}</summary>
+    <p className="text-[11px] text-gray-400 leading-relaxed pt-2">
+      {learned ? `${tr('cull_eye_status')} ${learned.shoots} ${tr('cull_eye_shoots')} (${tr('cull_genre_' + genre)})` : tr('cull_eye_empty')}
+    </p>
+    {learned && <ul className="text-[11px] text-gray-300 space-y-0.5">
+      {CRITERIA.map((c, k) => ({ c, w: learned.weights[k] })).sort((a, b) => Math.abs(b.w) - Math.abs(a.w)).slice(0, 4)
+        .map(({ c, w }) => <li key={c}>{w > 0 ? '+' : '−'} {tr('cull_crit_' + c)}</li>)}
+    </ul>}
+    <div className="flex items-center gap-2">
+      <input type="number" min={1} max={Math.max(1, candidates.length)} value={count ?? defaultCount} aria-label={tr('cull_eye_count')}
+        onChange={e => setCount(Math.max(1, Number(e.target.value) || 1))}
+        className="w-16 bg-elevated border border-border-subtle rounded-lg px-2 py-1.5 text-xs text-white" />
+      <button disabled={disabled || !!busy || !learned || !candidates.length} onClick={autoSelect}
+        className="flex-1 py-2 rounded-xl bg-fm-blue text-white text-xs font-bold disabled:opacity-40">{tr('cull_eye_select')}</button>
+    </div>
+    <button disabled={disabled || !!busy || !decided} onClick={learnHere}
+      className="w-full py-2 rounded-xl bg-elevated border border-border-subtle text-xs font-bold disabled:opacity-40">
+      {tr('cull_eye_learn_here')} ({decided})</button>
+    <button disabled={disabled || !!busy} onClick={() => originalsRef.current?.click()}
+      className="w-full py-2 rounded-xl bg-elevated border border-border-subtle text-xs font-bold disabled:opacity-40">{tr('cull_eye_learn_archive')}</button>
+    <input ref={originalsRef} type="file" multiple hidden {...directory} onChange={e => {
+      originals.current = [...(e.target.files ?? [])]; e.target.value = '';
+      if (originals.current.length) { notify(tr('cull_eye_pick_published'), 'info'); publishedRef.current?.click(); }
+    }} />
+    <input ref={publishedRef} type="file" multiple hidden {...directory} onChange={e => {
+      const published = [...(e.target.files ?? [])]; e.target.value = ''; void learnArchive(published);
+    }} />
+    {busy && <p role="status" className="text-[11px] text-fm-blue">{busy}</p>}
+    <p className="text-[11px] text-gray-500 leading-relaxed">{tr('cull_eye_hint')}</p>
+    {learned && <button disabled={disabled || !!busy} onClick={() => setProfile(forgetProfile(genre))}
+      className="text-[11px] text-gray-500 underline hover:text-white">{tr('cull_eye_forget')}</button>}
+  </details>;
+};
+
+export default CullingEyePanel;

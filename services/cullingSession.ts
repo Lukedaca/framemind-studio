@@ -3,6 +3,7 @@ import { validateFocusRegions } from '../utils/cullingRegions';
 import type { PhotoAnalysis, SimilarityInput, SimilarityAssignment } from '../utils/cullingEngine';
 import type { CullingRequest, CullingResponse } from '../utils/cullingProtocol';
 import type { CullingInspection, InspectionPoint } from '../utils/cullingInspection';
+import type { Criterion } from '../utils/cullingCriteria';
 
 type RequestBody = CullingRequest extends infer R ? R extends { id: number } ? Omit<R, 'id'> : never : never;
 interface Pending { resolve: (value: unknown) => void; reject: (error: Error) => void; timer: ReturnType<typeof setTimeout> }
@@ -79,6 +80,9 @@ export class CullingSession {
   }
   score(analysis: PhotoAnalysis, genre: CullingGenre | null, intent?: CullingIntent, target?: CullingOutputTarget, strictness?: CullingStrictnessLevel): Promise<CullingResult> {
     return this.request({ kind: 'score', analysis, genre, intent, target, strictness });
+  }
+  criteria(file: Blob): Promise<Record<Criterion, number>> {
+    return this.request({ kind: 'criteria', file });
   }
   async group(items: SimilarityInput[]): Promise<Map<string, SimilarityAssignment>> {
     return new Map(await this.request<[string, SimilarityAssignment][]>({ kind: 'group', items }));

@@ -5,6 +5,7 @@ import { buildCullingResult, computeSimilarityGroups, type PhotoAnalysis } from 
 import type { CullingRequest } from '../utils/cullingProtocol';
 import { inspectionRect, type CullingInspection } from '../utils/cullingInspection';
 import { analyzePixels, type PixelSource } from '../utils/cullingAnalyze';
+import { measureCriteria } from '../utils/cullingCriteria';
 
 /** Reads scaled rectangles of the decoded original through one reusable canvas; never a full-size pixel buffer. */
 function bitmapSource(bitmap: ImageBitmap): PixelSource {
@@ -94,6 +95,12 @@ async function inspect(request: Extract<CullingRequest, { kind: 'inspect' }>): P
   } finally { bitmap.close(); }
 }
 
+/** Selection criteria only, for learning the photographer's profile from a finished shoot. */
+async function criteria(file: Blob) {
+  const bitmap = await createImageBitmap(file, { resizeWidth: 768, resizeQuality: 'high' });
+  try { return measureCriteria(bitmapSource(bitmap)); } finally { bitmap.close(); }
+}
+
 // Requests are awaited sequentially; duplicate verification owns at most two bitmaps.
 self.onmessage = async ({ data }: MessageEvent<CullingRequest>) => {
   try {
@@ -101,6 +108,7 @@ self.onmessage = async ({ data }: MessageEvent<CullingRequest>) => {
       : data.kind === 'inspect' ? await inspect(data)
       : data.kind === 'verify-duplicate' ? await verifyDuplicate(data.file, data.reference, data.bytesOnly)
       : data.kind === 'group' ? [...computeSimilarityGroups(data.items)]
+      : data.kind === 'criteria' ? await criteria(data.file)
       : buildCullingResult(data.analysis, data.genre, data.intent, data.target, data.strictness);
     self.postMessage({ id: data.id, value });
   } catch (error) {
