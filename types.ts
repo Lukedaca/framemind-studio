@@ -168,9 +168,16 @@ export interface CullingDepth {
   softEdges: number;
 }
 
+/** Kritéria výběru (utils/cullingCriteria); jejich váhu určuje osobní profil fotografa. */
+export interface CullingCriteriaValues {
+  version: 1;
+  values: Record<string, number>;
+}
+
 export interface CullingMetrics {
   optics?: CullingOptics;
   depth?: CullingDepth;
+  criteria?: CullingCriteriaValues;
   automatic?: {
     /** 'pixels' = hlavní objekt nalezený z pixelů; 'u2netp-…' jen ve starých uložených projektech. */
     model: 'pixels' | 'u2netp-309c8469';
@@ -224,6 +231,8 @@ export interface CullingResult {
   relativeFocusSharpness?: number;
   referenceFocusSharpness?: number;
   rejectionKind?: 'technical' | 'redundant';
+  /** Ve výběru podle osobního profilu fotografa: skóre a kritéria, která rozhodla. Nikdy nemění verdikt. */
+  eyePick?: { score: number; why: string[] };
   duplicateVerified?: boolean;
   metrics: CullingMetrics;
   finalScore: number; // 0-100 (žánrově vážený)

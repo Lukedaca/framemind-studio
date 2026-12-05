@@ -7,6 +7,7 @@ import { PREVIEW_MAX_SIDE, nativeSampleRects, readMetrics, summarizeNativeSample
 import { validateFocusRegions } from './cullingRegions';
 import type { CULLING_SUBJECT_SOURCE } from './cullingAutomatic';
 import { measureDepth } from './cullingDepth';
+import { CRITERIA_VERSION, measureCriteria } from './cullingCriteria';
 import { opticsPlan, summarizeOptics, tileBlur, tileLuma, type MeasuredTile } from './cullingOptics';
 
 /** Výřez originálu zmenšený na `outWidth`×`outHeight` (RGBA). Nikdy nezvětšuje. */
@@ -92,6 +93,8 @@ export function analyzePixels(source: PixelSource, options: AnalyzeOptions = {})
   // Chybějící optika jen ubere důkaz; ostatní měření rozhodují dál.
   try { metrics.optics = measureOptics(source, mask); }
   catch (error) { options.onWarning?.(`Optical blur measurement failed: ${error instanceof Error ? error.message : String(error)}`); }
+  try { metrics.criteria = { version: CRITERIA_VERSION, values: measureCriteria(source) }; }
+  catch (error) { options.onWarning?.(`Selection criteria failed: ${error instanceof Error ? error.message : String(error)}`); }
   try { metrics.depth = measureDepth(source); }
   catch (error) { options.onWarning?.(`Outline depth measurement failed: ${error instanceof Error ? error.message : String(error)}`); }
   return metrics;
