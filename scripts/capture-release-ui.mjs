@@ -9,7 +9,7 @@ const { version } = JSON.parse(await readFile(new URL('../package.json', import.
 const prefix = `studio-v${version.replaceAll('.', '')}-${new Date().toISOString().slice(0, 10).replaceAll('-', '')}`;
 await mkdir(output, { recursive: true });
 const base = 'http://127.0.0.1:3101';
-const server = spawn(process.execPath, ['node_modules/vite/bin/vite.js', 'preview', '--host', '127.0.0.1', '--port', '3101', '--strictPort'], { stdio: 'ignore', windowsHide: true });
+const server = spawn(process.execPath, ['node_modules/vite/bin/vite.js', 'preview', '--outDir', 'dist-desktop', '--host', '127.0.0.1', '--port', '3101', '--strictPort'], { stdio: 'ignore', windowsHide: true });
 let browser;
 try {
   let ready = false;
