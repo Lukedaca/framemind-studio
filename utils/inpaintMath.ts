@@ -1,11 +1,8 @@
 // Čistá matika lokální retuše (bez DOM), aby šla testovat v Node.
 //
-// Inpainting používá 512×512, volitelně LaMa 1024×1024. Kdybychom
-// do nich poslali celou 24MP fotku zmenšenou na 512, výsledek by byl rozmazaný.
-// Proto se z fotky vyřízne jen okolí masky, model doplní ten výřez a zpátky se
-// vloží POUZE pixely pod maskou — zbytek fotky zůstane bajtově původní.
-
-export const MODEL_SIZE = 512;
+// Výplň (utils/patchFill.ts) pracuje přímo v rozlišení fotky. Z fotky se vyřízne
+// jen díra s okolím, odkud se smí brát materiál; zpátky se vloží POUZE pixely
+// pod maskou — zbytek fotky zůstane bajtově původní.
 
 export interface Rect {
   x: number;
@@ -16,21 +13,38 @@ export interface Rect {
 
 export type InpaintContext = 'auto' | 'detail' | 'wide';
 
-/** Context changes the source crop, never the photo's aspect ratio or output size. */
-export const inpaintContextFactor = (model: 'fast' | 'quality', context: InpaintContext = 'auto'): number => {
-  if (context === 'detail') return model === 'fast' ? 1.5 : 2;
-  if (context === 'wide') return model === 'fast' ? 4 : 6;
-  return CONTEXT_FACTOR[model];
+/** Okraj kolem díry, odkud se bere materiál — násobek delší strany díry. */
+export const CONTEXT_MARGIN: Record<InpaintContext, number> = { detail: 0.6, auto: 1.1, wide: 2 };
+/** Nejmenší okraj v px, aby i drobná skvrna měla z čeho brát. */
+export const MIN_CONTEXT_MARGIN_PX = 48;
+
+/** Výřez = díra + okraj podle volby okolí, oříznutý na fotku. Nemusí být čtverec. */
+export const computeFillCrop = (hole: Rect, imageWidth: number, imageHeight: number, context: InpaintContext = 'auto'): Rect => {
+  const margin = Math.max(MIN_CONTEXT_MARGIN_PX, Math.round(Math.max(hole.width, hole.height) * CONTEXT_MARGIN[context]));
+  const x = Math.max(0, hole.x - margin);
+  const y = Math.max(0, hole.y - margin);
+  return {
+    x, y,
+    width: Math.min(imageWidth, hole.x + hole.width + margin) - x,
+    height: Math.min(imageHeight, hole.y + hole.height + margin) - y,
+  };
 };
 
-/** Content rectangle inside the fixed model square; never stretch the photo. */
-export const fitInpaintViewport = (width: number, height: number, size = MODEL_SIZE): Rect => {
-  if (![width, height, size].every(value => Number.isFinite(value) && value > 0) || !Number.isInteger(size)) throw new RangeError('Invalid inpaint dimensions.');
-  const scale = size / Math.max(width, height);
-  const w = Math.max(1, Math.min(size, Math.round(width * scale)));
-  const h = Math.max(1, Math.min(size, Math.round(height * scale)));
-  return { x: Math.floor((size - w) / 2), y: Math.floor((size - h) / 2), width: w, height: h };
-};
+/**
+ * Rozšíření díry v px fotky. Rozostřený objekt má lem, který přesahuje to, co
+ * uživatel přetřel; čím větší objekt, tím větší lem. Změřeno na IMG_7138:
+ * hlava 280 px před rozmazaným davem nechala bez rozšíření tmavý prstenec.
+ */
+export const fillDilation = (hole: Rect) => Math.max(4, Math.round(Math.max(hole.width, hole.height) * 0.05));
+
+/**
+ * Nad touto plochou díry (px) se výřez před výplní zmenší — výpočet roste
+ * s plochou díry (~30 µs/px na i5-11400H). 300 000 px ≈ 3–9 s.
+ */
+export const MAX_FILL_HOLE_PX = 300_000;
+
+export const fillWorkScale = (holePixels: number) =>
+  holePixels <= MAX_FILL_HOLE_PX ? 1 : Math.sqrt(MAX_FILL_HOLE_PX / holePixels);
 
 // Obdélník kolem všech pixelů masky nad prahem. `alpha` je jeden bajt na pixel.
 export const maskBoundingBox = (
@@ -58,35 +72,9 @@ export const maskBoundingBox = (
   return { x: minX, y: minY, width: maxX - minX + 1, height: maxY - minY + 1 };
 };
 
-// Čtvercový výřez kolem masky s okolím pro kontext. Model potřebuje vidět, co
-// je kolem díry — čím víc kontextu, tím věrohodnější doplnění, ale zároveň se
-// výřez víc zmenšuje na 512 a doplněná plocha měkne. Kompromis: maska zabere
-// zhruba polovinu strany výřezu, nejméně 512 px (menší výřez by se zvětšoval).
-// Výřez se u okraje fotky posouvá, ne zmenšuje; menší je jen u malé fotky.
-export const computeInpaintCrop = (
-  mask: Rect,
-  imageWidth: number,
-  imageHeight: number,
-  contextFactor = 2,
-): Rect => {
-  const longest = Math.max(mask.width, mask.height);
-  let side = Math.max(MODEL_SIZE, Math.ceil(longest * contextFactor));
-  side = Math.min(side, imageWidth, imageHeight);
-  // Maska delší než kratší strana fotky: čtverec by ji nepokryl, vezmeme celou fotku.
-  if (mask.width > side || mask.height > side) {
-    return { x: 0, y: 0, width: imageWidth, height: imageHeight };
-  }
-  const cx = mask.x + mask.width / 2;
-  const cy = mask.y + mask.height / 2;
-  const x = Math.round(Math.min(Math.max(cx - side / 2, 0), imageWidth - side));
-  const y = Math.round(Math.min(Math.max(cy - side / 2, 0), imageHeight - side));
-  return { x, y, width: side, height: side };
-};
-
 // Binární maska 0/1 → rozšířená o `radius` pixelů (čtvercové jádro, dva
-// separabilní průchody). LaMa i MI-GAN nechávají „duchy", když okraj masky
-// těsně obkresluje objekt — antialiasované hrany objektu zůstanou mimo díru
-// a model je protáhne dovnitř. Pár pixelů navíc to odstraní.
+// separabilní průchody). Když okraj masky těsně obkresluje objekt, jeho
+// rozmazaný lem zůstane mimo díru a výplň ho protáhne dovnitř.
 export const dilateMask = (
   mask: Uint8Array,
   width: number,
@@ -128,47 +116,6 @@ export const dilateMask = (
   }
   return out;
 };
-
-// RGBA (z canvasu) → planární RGB, jak ho chtějí ONNX modely ([1,3,H,W]).
-export const rgbaToPlanar = (rgba: ArrayLike<number>, pixels: number): Uint8Array => {
-  const out = new Uint8Array(pixels * 3);
-  for (let i = 0; i < pixels; i++) {
-    out[i] = rgba[i * 4];
-    out[pixels + i] = rgba[i * 4 + 1];
-    out[2 * pixels + i] = rgba[i * 4 + 2];
-  }
-  return out;
-};
-
-// Planární RGB (uint8 nebo float 0–255) → RGBA pro ImageData.
-export const planarToRgba = (planar: ArrayLike<number>, pixels: number): Uint8ClampedArray => {
-  const out = new Uint8ClampedArray(pixels * 4);
-  for (let i = 0; i < pixels; i++) {
-    out[i * 4] = planar[i];
-    out[i * 4 + 1] = planar[pixels + i];
-    out[i * 4 + 2] = planar[2 * pixels + i];
-    out[i * 4 + 3] = 255;
-  }
-  return out;
-};
-
-// Rozšíření masky v pixelech modelu (512×512). Ověřeno na ukázce LaMa-ONNX:
-// těsná maska nechala obrys postavy, maska s okrajem ji odstranila čistě.
-export const MASK_DILATION_PX = 4;
-
-// Kolik okolí dostane model. Změřeno na IMG_7138 (hlava hráče 300×430 px před
-// rozmazaným davem): LaMa s okolím 2× strany masky udělala rozmazanou skvrnu,
-// se 4× dav plynule pokračoval. Víc kontextu = věrohodnější doplnění.
-export const CONTEXT_FACTOR = { fast: 2, quality: 4 } as const;
-
-// Automatický výběr modelu podle plochy díry v plném rozlišení. MI-GAN je
-// okamžitý a na drobnosti (skvrna, prach, malý text) stačí, ale na větších
-// dírách si vymýšlí — na IMG_7138 místo hlavy vyrobil svítící fleky. Větší
-// plochy proto jdou na LaMa. Hranice ~ plocha kruhu o průměru 135 px.
-export const AUTO_FAST_MAX_AREA = 120 * 120;
-
-export const pickAutoModel = (holeAreaPx: number): 'fast' | 'quality' =>
-  holeAreaPx <= AUTO_FAST_MAX_AREA ? 'fast' : 'quality';
 
 // Směrodatná odchylka (po kanálech) jemné struktury = zrna: rozdíl obrazu
 // a jeho lehce rozmazané verze, jen na vybraných pixelech. `step` řídne vzorek.

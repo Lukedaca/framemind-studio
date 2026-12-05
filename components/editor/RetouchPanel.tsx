@@ -1,18 +1,9 @@
 import React from 'react';
 import { useTranslation } from '../../contexts/LanguageContext';
-import { INPAINT_MODELS } from '../../utils/inpaintModels';
 import { SEGMENT_TOTAL_BYTES } from '../../utils/segmentModel';
-import type { InpaintChoice } from '../../services/localInpaint';
 import type { InpaintContext } from '../../utils/inpaintMath';
 import type { RetouchTool } from './CanvasViewport';
 import { PanelSection, Range, Segmented } from './ui';
-
-export type ModelStatus =
-  | { state: 'idle' }
-  | { state: 'downloading'; loaded: number; total: number }
-  | { state: 'preparing' }
-  | { state: 'ready'; backend: string }
-  | { state: 'error'; message: string };
 
 export type LassoStatus =
   | { state: 'idle' }
@@ -37,18 +28,12 @@ interface RetouchPanelProps {
   tool: Exclude<RetouchTool, 'none'>;
   onToolChange: (tool: Exclude<RetouchTool, 'none'>) => void;
   lasso: LassoProps;
-  model: InpaintChoice;
-  onModelChange: (model: InpaintChoice) => void;
   context: InpaintContext;
   onContextChange: (context: InpaintContext) => void;
   compareVariants: boolean;
   harmonize: boolean;
   onHarmonizeChange: (enabled: boolean) => void;
   onCompareVariantsChange: (enabled: boolean) => void;
-  resolution: 512 | 1024;
-  onResolutionChange: (resolution: 512 | 1024) => void;
-  hdAvailable: boolean;
-  modelStatus: ModelStatus;
   brushSize: number;
   onBrushSizeChange: (size: number) => void;
   brushHardness: number;
@@ -122,56 +107,6 @@ const LassoControls: React.FC<LassoProps & { strength: number; onStrengthChange:
 
 const RetouchPanel: React.FC<RetouchPanelProps> = (props) => {
   const { t } = useTranslation();
-  const { modelStatus } = props;
-
-  const status = (() => {
-    switch (modelStatus.state) {
-      case 'downloading': {
-        const pct = Math.round((modelStatus.loaded / Math.max(1, modelStatus.total)) * 100);
-        return (
-          <div>
-            <div className="mb-1.5 flex justify-between text-[11px] text-ink-300">
-              <span>{t.retouch_downloading}</span>
-              <span className="font-mono tabular-nums">{pct} %</span>
-            </div>
-            <div className="h-[3px] overflow-hidden rounded-full bg-ink-700">
-              <div className="fm-progress h-full rounded-full" style={{ width: `${pct}%` }} />
-            </div>
-          </div>
-        );
-      }
-      case 'preparing':
-        return (
-          <div>
-            <div className="mb-1.5 flex items-center gap-2 text-[11px] text-ink-300">
-              <span className="fm-spinner" />
-              <span>{t.retouch_preparing}</span>
-            </div>
-            <div className="h-[3px] overflow-hidden rounded-full bg-ink-700">
-              <div className="fm-progress-indeterminate h-full w-1/3 rounded-full" />
-            </div>
-          </div>
-        );
-      case 'ready':
-        return (
-          <p className="flex items-center gap-2 text-[11px] text-ink-300">
-            <span className="h-1.5 w-1.5 rounded-full bg-fm-green shadow-[0_0_8px_rgba(31,192,107,0.8)]" />
-            {t.retouch_ready} · {modelStatus.backend === 'webgpu' ? 'GPU' : 'CPU'}
-            {props.lastRunMs !== null && <span className="ml-auto font-mono text-ink-500">{(props.lastRunMs / 1000).toFixed(1)} s</span>}
-          </p>
-        );
-      case 'error':
-        return <p className="text-[11px] leading-relaxed text-fm-red">{modelStatus.message}</p>;
-      default:
-        return (
-          <p className="text-[11px] text-ink-500">
-            {/* V režimu Automaticky se na první větší ploše stahuje detailní model. */}
-            {t.retouch_first_download.replace('{size}', mb(INPAINT_MODELS[props.model === 'auto' ? 'quality' : props.model].bytes))}
-          </p>
-        );
-    }
-  })();
-
   return (
     <div>
       <div className="px-5 pb-5 pt-6">
@@ -204,36 +139,6 @@ const RetouchPanel: React.FC<RetouchPanelProps> = (props) => {
       )}
 
       {(props.tool === 'brush' || props.tool === 'lasso') && <>
-      <PanelSection title={t.retouch_quality}>
-        <Segmented
-          value={props.model}
-          onChange={props.onModelChange}
-          options={[
-            { value: 'auto', label: t.retouch_model_auto, hint: t.retouch_model_auto_hint },
-            { value: 'fast', label: t.retouch_model_fast, hint: `${INPAINT_MODELS.fast.name} · ${mb(INPAINT_MODELS.fast.bytes)}` },
-            { value: 'quality', label: t.retouch_model_quality, hint: `${INPAINT_MODELS.quality.name} · ${mb(INPAINT_MODELS.quality.bytes)}` },
-          ]}
-        />
-        <p className="text-[11px] leading-relaxed text-ink-400">
-          {props.model === 'auto' ? t.retouch_model_auto_desc : props.model === 'fast' ? t.retouch_model_fast_desc : t.retouch_model_quality_desc}
-        </p>
-        {status}
-      </PanelSection>
-
-      {props.hdAvailable && props.model === 'quality' && (
-        <PanelSection title={t.retouch_resolution}>
-          <Segmented<512 | 1024>
-            value={props.resolution}
-            onChange={props.onResolutionChange}
-            options={[
-              { value: 512, label: t.retouch_resolution_standard, hint: '512 × 512 px' },
-              { value: 1024, label: t.retouch_resolution_hd, hint: '1024 × 1024 px' },
-            ]}
-          />
-          <p className="text-[11px] leading-relaxed text-ink-400">{t.retouch_resolution_desc}</p>
-        </PanelSection>
-      )}
-
       <PanelSection title={t.retouch_context}>
         <Segmented<InpaintContext>
           value={props.context}

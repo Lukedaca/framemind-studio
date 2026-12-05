@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { computeInpaintCrop } from '../utils/inpaintMath';
 import { MAX_INPAINT_REGIONS, planInpaintRegions } from '../utils/inpaintRegions';
 
 describe('planInpaintRegions', () => {
@@ -16,11 +15,6 @@ describe('planInpaintRegions', () => {
       { x: 380, y: 270, width: 5, height: 4 },
     ]);
     expect(plan.regions.map(region => region.area)).toEqual([20, 20]);
-    for (const { box } of plan.regions) {
-      const crop = computeInpaintCrop({ x: box.x * 10, y: box.y * 10, width: box.width * 10, height: box.height * 10 }, 4000, 3000, 4);
-      expect(crop.width).toBe(512);
-      expect(crop.height).toBe(512);
-    }
     expect(plan.labels[20 * width + 10]).toBe(1);
     expect(plan.labels[270 * width + 380]).toBe(2);
     expect(plan.labels[150 * width + 200]).toBe(0);

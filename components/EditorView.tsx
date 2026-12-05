@@ -2,12 +2,12 @@ import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import CanvasViewport, { type CanvasViewportHandle, type RetouchTool } from './editor/CanvasViewport';
 import { sampleRetouch, type SampleStroke, type SamplePatch } from '../services/sampleRetouch';
 import AdjustPanel from './editor/AdjustPanel';
-import RetouchPanel, { type ModelStatus } from './editor/RetouchPanel';
+import RetouchPanel from './editor/RetouchPanel';
 import RetouchVariants, { type RetouchVariant } from './editor/RetouchVariants';
 import ExportPanel, { type ExportOptions } from './editor/ExportPanel';
 import { Segmented } from './editor/ui';
 import type { UploadedFile, EditorAction, History, ManualEdits, View } from '../types';
-import { encodeCanvas, inpaintRegion, inpaintVariantKey, prepareInpaintMask, outputType, preloadInpaintModel, readyInpaintBackend, type InpaintChoice, type InpaintPatch } from '../services/localInpaint';
+import { encodeCanvas, inpaintRegion, inpaintVariantKey, prepareInpaintMask, outputType, type InpaintPatch } from '../services/localInpaint';
 import type { InpaintContext } from '../utils/inpaintMath';
 import { encodeForSegment, loadSegmentModel, renderSegmentMask, segmentAt, type SegmentCandidate } from '../services/localSegment';
 import { SEGMENT_TOTAL_BYTES } from '../utils/segmentModel';
@@ -19,7 +19,6 @@ interface LassoObject {
   level: number;
   subtract: boolean;
 }
-import type { InpaintModelId } from '../utils/inpaintModels';
 import { computeAutoAdjust } from '../utils/autoAdjust';
 import { applyEditsAndExport } from '../utils/imageProcessor';
 import { EditorPreviewRenderer } from '../utils/editorPreview';
@@ -59,11 +58,8 @@ const modeFromAction = (action: EditorAction): Mode => {
   return 'adjust';
 };
 
-const MODEL_KEY = 'fm_inpaint_model';
 const BRUSH_KEY = 'fm_retouch_brush';
 const CONTEXT_KEY = 'fm_retouch_context';
-const RESOLUTION_KEY = 'fm_inpaint_resolution';
-const HD_RETOUCH_ENABLED = true;
 
 const releaseRetouchLayer = (patch: Pick<InpaintPatch, 'layer'>) => {
   patch.layer.width = patch.layer.height = 1;
@@ -132,15 +128,6 @@ const EditorView: React.FC<EditorViewProps> = (props) => {
       /* jen preference */
     }
   }, [brushSize, brushHardness, retouchStrength]);
-  const [model, setModel] = useState<InpaintChoice>(() => {
-    try {
-      const saved = localStorage.getItem(MODEL_KEY);
-      return saved === 'quality' || saved === 'fast' ? saved : 'auto';
-    } catch {
-      return 'fast';
-    }
-  });
-  const [modelStatus, setModelStatus] = useState<ModelStatus>({ state: 'idle' });
   const [retouching, setRetouching] = useState(false);
   const [lastRunMs, setLastRunMs] = useState<number | null>(null);
   const [retouchContext, setRetouchContext] = useState<InpaintContext>(() => {
@@ -152,10 +139,6 @@ const EditorView: React.FC<EditorViewProps> = (props) => {
   const [compareVariants, setCompareVariants] = useState(false);
   const [harmonize, setHarmonize] = useState(() => { try { return localStorage.getItem('fm_retouch_harmonize') !== '0'; } catch { return true; } });
   useEffect(() => { try { localStorage.setItem('fm_retouch_harmonize', harmonize ? '1' : '0'); } catch {} }, [harmonize]);
-  const [retouchResolution, setRetouchResolution] = useState<512 | 1024>(() => {
-    try { return localStorage.getItem(RESOLUTION_KEY) === '1024' ? 1024 : 512; } catch { return 512; }
-  });
-  const effectiveResolution = HD_RETOUCH_ENABLED && model === 'quality' ? retouchResolution : 512;
   const [variantProgress, setVariantProgress] = useState<{ current: number; total: number } | null>(null);
   const [pendingRetouch, setPendingRetouch] = useState<PendingRetouch | null>(null);
   const pendingRetouchRef = useRef<PendingRetouch | null>(null);
@@ -165,10 +148,6 @@ const EditorView: React.FC<EditorViewProps> = (props) => {
   useEffect(() => {
     try { localStorage.setItem(CONTEXT_KEY, retouchContext); } catch { /* preference only */ }
   }, [retouchContext]);
-  useEffect(() => {
-    try { localStorage.setItem(RESOLUTION_KEY, String(retouchResolution)); } catch { /* preference only */ }
-  }, [retouchResolution]);
-
   // --- Chytré laso ---
   const [retouchTool, setRetouchTool] = useState<Exclude<RetouchTool, 'none'>>(() => {
     try { const value = localStorage.getItem('fm_retouch_tool'); return value === 'clone' || value === 'heal' || value === 'lasso' ? value : 'brush'; } catch { return 'brush'; }
@@ -298,43 +277,6 @@ const EditorView: React.FC<EditorViewProps> = (props) => {
   }, [previewSourceKey, activeFile?.file, manualEdits, mode]);
 
   // --- Retuš ---
-  const loadModel = useCallback((id: InpaintModelId) => {
-    const ready = readyInpaintBackend(id);
-    setModelStatus(ready ? { state: 'ready', backend: ready } : { state: 'preparing' });
-    return preloadInpaintModel(id, (p) => {
-      if (p.phase === 'init' || p.cached) setModelStatus({ state: 'preparing' });
-      else if (p.phase === 'download' && p.total) setModelStatus({ state: 'downloading', loaded: p.loaded || 0, total: p.total });
-    })
-      .then((backend) => {
-        setModelStatus({ state: 'ready', backend });
-        return true;
-      })
-      .catch((e: Error) => {
-        setModelStatus({ state: 'error', message: `${t.retouch_model_error} (${e.message})` });
-        return false;
-      });
-  }, [t.retouch_model_error]);
-
-  // Rychlý model se připravuje hned při otevření retuše; velký až na vyžádání
-  // (208 MB se nemá stahovat bez tahu štětcem).
-  useEffect(() => {
-    if (mode !== 'retouch' || retouchTool === 'clone' || retouchTool === 'heal') return;
-    if (model === 'fast' || model === 'auto') loadModel('fast');
-    else {
-      const ready = readyInpaintBackend('quality', effectiveResolution);
-      setModelStatus(ready ? { state: 'ready', backend: ready } : { state: 'idle' });
-    }
-  }, [mode, model, loadModel, retouchTool, effectiveResolution]);
-
-  const changeModel = (next: InpaintChoice) => {
-    setModel(next);
-    try {
-      localStorage.setItem(MODEL_KEY, next);
-    } catch {
-      /* jen preference */
-    }
-  };
-
   // Uložení retušované fotky do souboru běží na pozadí a vždy jen jedno;
   // tahy mezi tím se do souboru dostanou dalším kolem (bere se nejnovější verze).
   const saveRef = useRef<{ running: boolean; pending: boolean }>({ running: false, pending: false });
@@ -391,7 +333,6 @@ const EditorView: React.FC<EditorViewProps> = (props) => {
       if (!viewport || !isRetouchCurrent(attempt)) return;
       const version = viewport.applyPatch(attempt.source, patch.layer, patch.x, patch.y);
       if (version < 0) return;
-      if ('backend' in patch) setModelStatus({ state: 'ready', backend: patch.backend });
       setLastRunMs(patch.ms);
       currentVersionRef.current = version;
       workingCanvasRef.current = attempt.source;
@@ -438,11 +379,11 @@ const EditorView: React.FC<EditorViewProps> = (props) => {
         else { vp.clearMask(); addNotification(t.retouch_clone_outside, 'info'); }
         return;
       }
-      const prepared = prepareInpaintMask(source, mask, model);
+      const prepared = prepareInpaintMask(source, mask);
       const cropKeys = new Set<string>();
       const choices: InpaintContext[] = compareVariants ? ['auto', 'detail', 'wide'] : [retouchContext];
       const contexts = choices.filter(context => {
-        const key = inpaintVariantKey(prepared, context, effectiveResolution);
+        const key = inpaintVariantKey(prepared, context);
         if (cropKeys.has(key)) return false;
         cropKeys.add(key);
         return true;
@@ -450,17 +391,11 @@ const EditorView: React.FC<EditorViewProps> = (props) => {
       for (const [index, context] of contexts.entries()) {
         if (!isRetouchCurrent(attempt)) return;
         if (compareVariants) setVariantProgress({ current: index + 1, total: contexts.length });
-        const patch = await inpaintRegion(source, mask, model, (p) => {
-          if (!isRetouchCurrent(attempt)) return;
-          if (p.phase === 'init' || p.cached) setModelStatus({ state: 'preparing' });
-          else if (p.phase === 'download' && p.total) setModelStatus({ state: 'downloading', loaded: p.loaded || 0, total: p.total });
-          else if (p.phase === 'compute' && p.backend) setModelStatus({ state: 'ready', backend: p.backend });
-        }, { hardness: fromLasso ? 1 : brushHardness / 100, strength: retouchStrength / 100, context, harmonize, resolution: effectiveResolution, isCancelled: () => !isRetouchCurrent(attempt) }, prepared);
+        const patch = await inpaintRegion(source, mask, { hardness: fromLasso ? 1 : brushHardness / 100, strength: retouchStrength / 100, context, harmonize, isCancelled: () => !isRetouchCurrent(attempt) }, prepared);
         if (!isRetouchCurrent(attempt)) { releaseRetouchLayer(patch); return; }
         variants.push({ context, patch });
       }
       if (compareVariants) {
-        setModelStatus({ state: 'ready', backend: variants[0].patch.backend });
         const pending = { attempt, variants };
         pendingRetouchRef.current = pending;
         setPendingRetouch(pending);
@@ -473,7 +408,6 @@ const EditorView: React.FC<EditorViewProps> = (props) => {
       if (message === 'INPAINT_CANCELLED') return;
       if (message !== 'EMPTY_MASK') {
         console.error('Local retouch failed:', e);
-        setModelStatus({ state: 'error', message: `${t.retouch_model_error} (${message})` });
         addNotification(t.retouch_failed, 'error');
       }
     } finally {
@@ -483,7 +417,7 @@ const EditorView: React.FC<EditorViewProps> = (props) => {
         setVariantProgress(null);
       }
     }
-  }, [activeFile, model, retouchTool, retouchBusy, compareVariants, retouchContext, harmonize, effectiveResolution, isRetouchCurrent, applyRetouchPatch, addNotification, t, brushHardness, retouchStrength]);
+  }, [activeFile, retouchTool, retouchBusy, compareVariants, retouchContext, harmonize, isRetouchCurrent, applyRetouchPatch, addNotification, t, brushHardness, retouchStrength]);
 
   // Laso: model se stáhne jednou, fotka se „přečte" jednou na každou verzi obsahu.
   const ensureEncoded = useCallback(async () => {
@@ -837,7 +771,7 @@ const EditorView: React.FC<EditorViewProps> = (props) => {
           {(retouching || busyLabel) && (
             <div className="pointer-events-none absolute left-1/2 top-4 flex -translate-x-1/2 items-center gap-2.5 rounded-full border border-hairline bg-ink-950/80 px-4 py-1.5 text-[12px] text-ink-100 backdrop-blur-md">
               <span className="fm-spinner" />
-              {busyLabel || (modelStatus.state === 'downloading' ? t.retouch_downloading : modelStatus.state === 'preparing' ? t.retouch_preparing : variantProgress !== null ? t.retouch_variants_progress.replace('{current}', String(variantProgress.current)).replace('{total}', String(variantProgress.total)) : t.retouch_running)}
+              {busyLabel || (variantProgress !== null ? t.retouch_variants_progress.replace('{current}', String(variantProgress.current)).replace('{total}', String(variantProgress.total)) : t.retouch_running)}
             </div>
           )}
         </main>
@@ -861,18 +795,12 @@ const EditorView: React.FC<EditorViewProps> = (props) => {
           {mode === 'retouch' && (
             <fieldset disabled={retouchBusy || savingRetouch} className="min-w-0">
             <RetouchPanel
-              model={model}
-              onModelChange={changeModel}
               context={retouchContext}
               onContextChange={setRetouchContext}
               compareVariants={compareVariants}
               harmonize={harmonize}
               onHarmonizeChange={setHarmonize}
               onCompareVariantsChange={setCompareVariants}
-              resolution={effectiveResolution}
-              onResolutionChange={setRetouchResolution}
-              hdAvailable={HD_RETOUCH_ENABLED}
-              modelStatus={modelStatus}
               brushSize={brushSize}
               onBrushSizeChange={setBrushSize}
               brushHardness={brushHardness}
