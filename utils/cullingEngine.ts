@@ -14,7 +14,7 @@ export const CULLING_STRICTNESS_MODES: CullingStrictnessMode[] = ['auto', 'conse
 
 /**
  * Optical evidence for one delivery size. Only without a photographer-chosen focus
- * area: the salient object is the model's guess, the chosen area is the intent.
+ * area: the lattice only estimates the subject from pixels, the chosen area is the intent.
  */
 function optics(metrics: CullingMetrics, target: CullingOutputTarget): OpticsVerdict | undefined {
   if (focusMeasurements(metrics).length || !reliableOptics(metrics.optics)) return undefined;

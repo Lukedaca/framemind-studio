@@ -1,16 +1,18 @@
 # Lokální culling ve Studiu
 
-Výběr fotografií běží ve vašem počítači bez API klíče a odesílání fotografií.
-Engine `local-2.0` používá přibalený lokální model U²-NetP pro nalezení výrazných
-objektů, měření rozmazání hran v pixelech a vlastní technická měření pro automatické
-označení ponechat, zkontrolovat nebo vyřadit. Ruční rozhodnutí fotografa mají přednost.
-Tento návod popisuje vydání [0.1.8](releases/0.1.8.md) (navazující na [0.1.7](releases/0.1.7.md)).
+Výběr fotografií běží ve vašem počítači bez modelu, API klíče a odesílání fotografií.
+Engine `local-2.0` měří rozmazání hran v pixelech po celém záběru, obrysy předmětů
+a vlastní technické metriky pro automatické označení ponechat, zkontrolovat nebo
+vyřadit. Stejný postup platí pro JPEG z libovolného fotoaparátu, telefon i vložený
+náhled RAW; značková metadata ostření se nečtou. Ruční rozhodnutí fotografa mají přednost.
+Tento návod popisuje současný zdrojový kód. Zveřejněné vydání [0.1.8](releases/0.1.8.md)
+ještě hledalo objekty přibaleným modelem U²-NetP; ten je odstraněný.
 
 ## Výběr a prohlížení originálů
 
 1. Importujte fotografie a otevřete **Výběr**. Spusťte lokální culling;
-   výchozí automatika nepotřebuje ruční označování motivů. Volitelný technický profil
-   mění váhy metrik, nikoli výstup modelu.
+   výchozí automatika nepotřebuje ruční označování motivů. Volitelný žánrový profil
+   mění váhy technických metrik.
 2. Po měření se otevře **Fotka po fotce**. **K** znamená ponechat,
    **R** zkontrolovat a **X** vyřadit. Volba se uloží a posune na další snímek;
    opakovaná stejná volba ji neruší. Šipky procházejí aktivní frontu, kterou lze vpravo
@@ -109,24 +111,58 @@ dlouhodobé úložiště a shodný název souboru neznamená totožný obsah.
 sady a pokračuje do úprav. Zrušení potvrzení zachová celou sadu; **Zpět** v editoru
 obnoví snímky včetně skóre, verdiktů a vysvětlení. Původní soubory na disku zůstávají zachované.
 
-## Automatické oblasti bez označování
+## Automatické měření bez označování
 
-Přibalený model U²-NetP (4,57 MB, Apache-2.0) vytvoří mapu výrazných objektů
-z obrazu 320 × 320 px. Jde o obecnou salienci, nikoli rozpoznání fotografického
-žánru nebo skutečného hlavního motivu. V až čtyřech oblastech se změří nejvýše
-12 výřezů 128 × 128 px původního obrazu. Měření je deterministické a probíhá
-postupně v lokálním workeru s jedním WASM vláknem. Model i jeho runtime jsou
-součástí balíčku; žádný model se za běhu nestahuje a fotografie se neodesílají.
+Bez ručně označených oblastí se ostrost měří na mřížce výřezů 128 × 128 px přes celý
+záběr (12 podél delší strany) v původním rozlišení. Z profilu hran se čte poloměr
+rozmazání v pixelech, nezávisle na kontrastu a množství textury. Jde o odhad
+z pixelů, nikoli rozpoznání žánru nebo skutečného hlavního motivu.
 
-Automatické vyřazení kvůli rozmazání potřebuje alespoň tři informativní výřezy,
-nízký šum a slabý detail ve všech vzorcích. Jediný dostatečně ostrý vzorek ho
-zablokuje. Neplatná nebo nedostupná inference vyžaduje kontrolu; pokud mapa
-neobsahuje použitelnou oblast, použijí se původní celkové metriky. Ručně označené
-oblasti mají přednost. Ověřené totožné kopie lze také automaticky vyřadit.
+Vyřazení kvůli rozmazání potřebuje rozmazání ve všech měřených místech; jediné
+dostatečně ostré místo ho zablokuje a měkký objekt vedle ostré plochy jde ke kontrole.
+Ručně označené oblasti mají přednost. Ověřené totožné kopie lze také automaticky vyřadit.
 
-Model může vybrat jiný objekt či část těla a minout malou ostrou tvář. Nerozpoznává
-oči, výraz, rozhodující okamžik ani autorský záměr. Pro záměrný pohyb, uměleckou
-volnost a skládání použijte odpovídající záměr. Automatické X není smazání souboru.
+**Ostření za objektem.** Obrys předmětu nese neostrost toho, co stojí vpředu. Když je
+většina obrysů měkká a textura vedle nich ostrá, ostření nejspíš skončilo za hlavním
+objektem (reklama, síť, divák v popředí). Takový snímek jde ke kontrole, nikdy
+k vyřazení. Na sportovní zakázce se 447 snímky to označilo 7 snímků, z toho 5 ručně
+označených back-focusů a žádný vydaný; u 22 dalších zakázek by šlo ke kontrole
+9 z 681 vydaných fotek.
+
+**Tmavá a přepálená scéna.** Malý světlý objekt na černém pozadí (Měsíc, hvězdy)
+ani malý tmavý objekt v přepáleném nebe (pták) se nevyřadí kvůli expozici.
+
+Automatika může minout malou ostrou tvář. Nerozpoznává oči, výraz, rozhodující
+okamžik ani autorský záměr. Na archivu zakázek navrhla vyřazení i u několika vydaných
+fotek, hlavně z eventů v cíli 100 %; X je proto návrh, ne smazání. Pro záměrný pohyb,
+uměleckou volnost a skládání použijte odpovídající záměr.
+
+## Automatický výběr
+
+Panel **Automatický výběr** vybere zadaný počet fotek. Kombinuje 25 kritérií z pixelů
+(oddělení a ostrost objektu, světlo, barvy, kompozice, plocha pleti, postavy ve scéně);
+o pořadí nikdy nerozhoduje jedna vlastnost. Váhy kritérií se učí jen z rozhodnutí
+daného fotografa, pro každý žánr zvlášť, ze dvojic fotek téže zakázky: vybraná proti
+nevybrané. Kritéria se porovnávají uvnitř zakázky, takže světlo a místo focení
+mezi zakázkami nerozhodují.
+
+- **Naučit z mých rozhodnutí** použije aktuální K (vybráno) a X (nevybráno).
+- **Naučit ze starší zakázky…** projde složku originálů a složku vydaných fotek;
+  párují se podle názvu souboru bez přípony. RAW se měří přes vložený náhled.
+- **Vybrat automaticky** seřadí fotky, které nejsou vyřazené, a vybere zadaný počet.
+  Výchozí počet odpovídá podílu fotek, které fotograf v daném žánru obvykle ponechá.
+  Z každé série vybere nejdřív jednu fotku, druhou až potom.
+- Vybrané fotky mají hvězdičku; detail ukáže kritéria, která rozhodla.
+  Výběr nemění K/R/X a nic nevyřazuje.
+- Profil se ukládá v místním profilu aplikace: jen váhy, žádné fotky ani názvy.
+  Stejná zakázka se nezapočítá dvakrát. **Zapomenout profil** smaže profil žánru.
+
+Výběr je zatím orientační. Ověření na archivu 29 zakázek (5 556 fotek, 779 vydaných):
+každá zakázka se hodnotila profilem naučeným jen z ostatních zakázek stejného žánru.
+Výběr dvojnásobné velikosti obsahoval 283 vydaných fotek, náhodný 260; AUC 0,53.
+Myšlenky kritérií vycházejí z literatury o hodnocení fotografií (Ke a kol. 2006,
+Luo a Tang 2008, Hasler a Süsstrunk 2003, Kovač a kol. 2003), párové učení z osobního
+řazení fotek (Yeh a kol. 2010); implementace je vlastní.
 
 ## Co měření znamená
 
@@ -152,8 +188,16 @@ moment nebo omezení délky galerie. Ruční K/R/X mají přednost před automat
 
 U RAW se měří a prohlíží **vložený JPEG náhled**, nikoli senzorová data.
 Kontrola detailu používá obrazový zdroj z importu, nikoli pozdější úpravy nebo retuš.
-Celé Studio není plně offline: modely retuše a písma se stahují a dvě volitelné
-funkce editoru používají Gemini. [Připojení a data](../README.md#připojení-a-data).
+Celé Studio běží bez modelů a bez připojení k internetu. [Připojení a data](../README.md#připojení-a-data).
+
+## Změny — 5. prosince 2026: bez modelu, ostření za objektem a automatický výběr
+
+- Odstraněn model U²-NetP a ONNX Runtime; mřížka optiky měří celý záběr bez masky objektu.
+- Ostření za objektem podle obrysů předmětů, jen ke kontrole.
+- Malý světlý objekt na černé a malý tmavý objekt v přepalu se nevyřazují kvůli expozici.
+- Automatický výběr podle 25 kritérií s vahami naučenými z rozhodnutí fotografa.
+
+Sekce níže jsou historický záznam; zmínky o modelu se týkají tehdejších verzí.
 
 ## Změny v aktuálních zdrojích — 21. listopadu 2026: automatická přísnost a přesnější vyřazování
 

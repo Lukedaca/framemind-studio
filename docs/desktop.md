@@ -145,17 +145,13 @@ bez úspěšného opakování se tento starší stav může po restartu obnovit.
 
 ## Připojení a omezení
 
-Culling ve vydání 0.1.8 používá lokální přibalený model U²-NetP bez
-klíčů a stahování modelu za běhu. Zabalení do desktopu
-nemění jiné části editoru: retuš a klikací laso stále poprvé stahují modely
-z Hugging Face, písma používají Google Fonts a dvě funkce editoru stále používají
-Gemini s vlastním klíčem. Přesný rozpis je v [README](../README.md#připojení-a-data).
-Celou aplikaci proto nelze označit jako plně offline.
+Současný zdrojový kód běží celý v počítači: culling, automatický výběr, retuš
+i laso jsou vlastní algoritmy bez modelů, písma jsou přibalená a API klíč není potřeba.
+CSP v `src-tauri/tauri.conf.json` povoluje jen vlastní soubory aplikace a její IPC.
+Zveřejněný instalátor 0.1.8 je starší: ještě obsahoval model U²-NetP, stahoval modely
+retuše a písma a měl dvě funkce s Gemini. Rozpis: [README](../README.md#připojení-a-data).
 
-Desktop nepoužívá PWA service worker. Cache modelů je v profilu WebView2;
-její dostupnost není garantovaná. WebGPU a WASM retuš závisí na runtime, GPU
-a ovladačích. Konfigurace obsahuje hlavičky pro cross-origin izolaci a CSP;
-jejich přítomnost sama nedokazuje podporu vícevláknového WASM na každém počítači.
+Desktop nepoužívá PWA ani service worker.
 
 ## Volitelné ověření skutečného okna
 
@@ -189,7 +185,7 @@ odebrání a zastavení běhu. Desktopová varianta nepoužívá vývojový impo
 modulu pro samostatnou analýzu workeru; worker se ověřuje přes UI.
 Export smoke ověřuje zrušení systémového dialogu, JPEG, rozměry PNG, export sady
 a zachování SHA-256 původních testovacích souborů. Ani jeden test neprokazuje
-fotografickou kvalitu, výkon velké RAW sady nebo úplnou funkčnost všech AI modelů.
+fotografickou kvalitu, výkon velké RAW sady nebo úplnou funkčnost retuše.
 
 Místní ověření 2026-10-04: typecheck, 106 testů, webový a desktopový frontend build
 prošly. Nainstalovaná verze prošla oběma smoke testy: culling měl 0 externích
@@ -247,13 +243,8 @@ Podrobnosti měření, kalibrace a jejich mezí: [audit cullingu](culling-local-
 Instalátor obsahuje adaptivní retuš, klonování, hojivý štětec a culling local-1.6.
 Rozsah ověření, rozdíl mezi nativními a prohlížečovými kontrolami a historické
 výsledky popisují [poznámky k 0.1.4](releases/0.1.4.md).
-Krátká nativní kontrola bez modelové inference:
-
-```powershell
-powershell.exe -NoProfile -File scripts/windows-retouch-smoke.ps1 -Quick
-```
-
-Kontrola používá oddělený profil. Běžná data aplikace se nemají otevírat v QA profilu.
+Tehdejší nativní kontrola retuše (`scripts/windows-retouch-smoke.ps1`) byla odstraněna
+spolu s modely retuše. Běžná data aplikace se nemají otevírat v QA profilu.
 
 ## Vývojové vydání 0.1.6 — 25. října 2026
 

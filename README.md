@@ -10,10 +10,13 @@ FrameMind Studio je open-source aplikace pro lokální provoz na vlastním poč�
 GitHub slouží pro zdrojový kód, zálohu a příspěvky; aplikaci nikam nenasazujeme.
 Autorem a správcem je [Lukáš Drštička (Lukedaca)](https://github.com/Lukedaca).
 
-**Culling běží lokálně:** vydání 0.1.8 obsahuje přibalený model pro nalezení výrazných
-objektů, bez API klíče a odesílání fotografií.
-Celé Studio zatím není plně offline: editor stále obsahuje dvě cloudové funkce
-a modely retuše i písma se stahují. Přesný stav je v části [Připojení a data](#připojení-a-data).
+**Vše běží v počítači:** Studio nepoužívá modely strojového učení, cloudové služby
+ani API klíče. Culling, automatický výběr, retuš i laso počítají vlastní algoritmy
+z pixelů fotografie; písma jsou přibalená. Aplikace se nepřipojuje k internetu,
+bezpečnostní politika (CSP) povoluje jen vlastní soubory aplikace.
+Platí pro současný zdrojový kód; zveřejněný instalátor 0.1.8 je starší verze,
+která ještě obsahovala modely a dvě cloudové funkce editoru.
+Podrobnosti: [Připojení a data](#připojení-a-data).
 
 ## Instalace do Windows
 
@@ -55,25 +58,23 @@ npm run dev
 ```
 
 Otevřete adresu vypsanou Vite, obvykle **http://127.0.0.1:3000**.
-Dev i preview server naslouchají pouze na `127.0.0.1`.
+Vývojový server naslouchá pouze na `127.0.0.1`.
 
 ```bash
 npm run typecheck
 npm run test:run
-npm run build
-npm run preview
+npm run build:desktop
 ```
 
-Build vzniká v `dist/`; `preview` jej otevře na lokálním serveru, obvykle na portu 4173.
-GitHub Actions provádí kontrolu typů, testy a oba frontendové buildy.
+Studio je pouze desktopová aplikace; webový build ani PWA neexistují.
+`npm run dev` slouží jen k vývoji rozhraní v prohlížeči.
+GitHub Actions provádí kontrolu typů, testy a desktopový frontend build.
 Samostatný Windows workflow sestavuje artefakt označený `UNSIGNED-DEVELOPMENT-ONLY`.
 Ověřuje také odmítnutí nepodepsaného instalátoru kontrolou klientského vydání. Nic nenasazuje.
-Automatické Vercel deploye při změnách v Gitu jsou vypnuté v `vercel.json`.
 
 Pro culling musí prohlížeč podporovat Web Workers, `createImageBitmap` ve workeru
 a `OffscreenCanvas`. Bez nich analýza ohlásí chybu; těžký výpočet se nepřesouvá
-na hlavní vlákno. WebGPU retuše závisí na prohlížeči a ovladači; existuje také
-WASM cesta. Dev i preview posílají hlavičky pro cross-origin izolaci.
+na hlavní vlákno.
 
 Pro sestavení desktopové verze jsou navíc potřeba Rust stable, MSVC C++ nástroje,
 Windows SDK a WebView2. Postup popisuje [desktopová dokumentace](docs/desktop.md).
@@ -91,12 +92,12 @@ Instalátor vzniká v `src-tauri/target/release/bundle/nsis/`.
 | Oblast | Současné chování |
 |---|---|
 | Import | JPEG, PNG, WebP; podporované RAW přípony se zpracují přes vložený JPEG náhled |
-| Culling | Lokální model a optická měření (vč. směrového pohybu a auto-přísnosti), výběr fotku po fotce s filtrem fronty a EXIF nebo kontaktní arch celé sady, 1:1 originály na motiv, porovnání až čtyř snímků a K / R / X |
+| Culling | Optická měření z pixelů bez modelu (vč. směrového pohybu, ostření za objekt a auto-přísnosti), automatický výběr podle kritérií s vahami naučenými z vašich rozhodnutí, výběr fotku po fotce nebo kontaktní arch celé sady, 1:1 originály, porovnání až čtyř snímků a K / R / X |
 | Úpravy | Automatická úprava z histogramu, posuvníky, ořez a hromadné použití úprav na celou sadu |
-| Lokální retuš | Klonování, hojivý štětec, chytré laso, adaptivní výřezy, porovnání variant a místní ONNX modely |
+| Lokální retuš | Výplň z pixelů téže fotky, klonování, hojivý štětec, chytré laso podle barev a hran, porovnání variant; bez modelů |
 | Export | JPEG / PNG, kvalita, velikost a vodoznak; jednotlivá fotka nebo sada |
 | Projekty a klienti | Lokální CRM a náhled galerie v profilu aplikace nebo prohlížeče |
-| Rozhraní | Čeština a angličtina; Windows desktop, PWA konfigurace pouze pro webový build |
+| Rozhraní | Čeština a angličtina; Windows desktop |
 
 Pracovní náhled úprav je bezeztrátový PNG s delší stranou nejvýše 1600 px.
 Výpočet běží ve workeru a opakované posuny používají již dekódovanou fotku;
@@ -143,16 +144,18 @@ mřížku. Bez ručních či automatických oblastí vychází skóre a referenc
 doplňkový ostrý detail může zabránit vyřazení a poslat snímek ke kontrole.
 Výřezy se měří postupně. Samotná mřížka neurčuje subjekt a důležitý detail lze minout.
 
-Vydání **0.1.8 / local-2.0** navazuje na 0.1.7: automaticky hledá výrazné objekty
-přibaleným modelem U²-NetP, měří až 12 výřezů 128 × 128 px v původním rozlišení
-a rozmazání hran v pixelech po celém záběru i na objektu pro zvolený výstup
-(100 % / tisk A4 / web). Přidává automatickou přísnost (**Auto / Opatrný / Vyvážený / Přísný**),
+Engine **local-2.0** pracuje bez modelu a stejným postupem pro JPEG, export
+z telefonu i vložený náhled RAW libovolné značky; značková metadata ostření nečte.
+Rozmazání hran měří v pixelech na mřížce výřezů 128 × 128 px přes celý záběr
+(12 podél delší strany) pro zvolený výstup (100 % / tisk A4 / web).
+Z obrysů předmětů pozná, když ostření skončilo za hlavním objektem: obrys nese
+neostrost předmětu v popředí. Takový snímek jde ke kontrole, nikdy k vyřazení. Přidává automatickou přísnost (**Auto / Opatrný / Vyvážený / Přísný**),
 vyhodnocení směrového pohybového rozmazání, silného back-focusu i optické porovnání sérií,
 filtr fronty a EXIF proužek ve výběru fotku po fotce, 1:1 lupu na motiv (`Z`), mapu ostrosti (`M`),
 porovnání série (`C`) a čistý kontaktní arch celé sady.
 [Optická ostrost a ověření](docs/culling.md#změny-local-20--14-listopadu-2026-optická-ostrost). Ruční označení
-není potřeba. Model nerozpoznává oči ani rozhodující moment a může minout důležitý
-detail. Předchozí instalátor 0.1.7 zavedl základ **local-2.0**.
+není potřeba. Automatika nerozpoznává oči ani rozhodující moment a může minout důležitý
+detail. Vydání 0.1.8 místo toho hledalo objekty přibaleným modelem U²-NetP; ten je odstraněný. Předchozí instalátor 0.1.7 zavedl základ **local-2.0**.
 [Změny 0.1.8](docs/releases/0.1.8.md) a [0.1.7](docs/releases/0.1.7.md) zahrnují také čtyři ruční oblasti,
 jejich ověřené porovnání a fotografický záměr po snímcích. **Použít výběr a otevřít
 editor** po potvrzení odebere vyřazené z pracovní sady a pokračuje do úprav;
@@ -176,8 +179,8 @@ V porovnání lze ručně **Označit hlavní motiv** a kliknutím určit oblast
 přenést na porovnávané snímky. Jejich ostrost v původním rozlišení vstupuje do skóre;
 nejistý detail vyžaduje kontrolu. Důraz na označené detaily může navrhnout vyřazení
 při silných známkách rozmazání. Záměrný pohyb, autorská volnost a sada pro skládání
-mají samostatná pravidla popsaná v návodu. Model odhaduje výrazné oblasti,
-nikoli skutečný fotografický záměr nebo správnost hlavního motivu.
+mají samostatná pravidla popsaná v návodu. Automatika odhaduje hlavní objekt z ostrosti
+a obrysů, nikoli skutečný fotografický záměr nebo správnost hlavního motivu.
 Nadbytečná kopie vyžaduje shodu všech dekódovaných pixelů JPEG/PNG nebo SHA-256
 původních RAW dat; podobný náhled nestačí. Rozpor měření detailu ve dvou měřítkách
 přidá důvod ke kontrole, sám nezpůsobí vyřazení.
@@ -211,8 +214,7 @@ místo opakovaného výpočtu stejných dvojic.
   Originály na disku se nemažou.
 - Běh lze zastavit; hotová měření zůstávají k dispozici.
 
-Náhledové metriky neposuzují oči, výraz, rozhodující moment, kompozici ani zaostření
-na konkrétní subjekt. Směrový indikátor není důkaz pohybového rozmazání.
+Náhledové metriky neposuzují oči, výraz ani rozhodující moment. Směrový indikátor není důkaz pohybového rozmazání.
 Nová automatika prošla celou místní sadou 251 RAWů a kontrolními ostrými a uměle
 rozmazanými snímky portrétu, zvířete a produktu. Nejde o reprezentativní ověření
 přesnosti napříč žánry a fotoaparáty; podrobnosti jsou v poznámkách k vydání 0.1.7.
@@ -221,68 +223,69 @@ Z RAW se měří vložený JPEG, nikoli RAW senzorová data. Jeho zpracování v
 ovlivňuje měření. Starší automatické výsledky vyžadují novou analýzu;
 ruční rozhodnutí mají přednost.
 
+### Automatický výběr
+
+Panel **Automatický výběr** v cullingu vybere zadaný počet fotek. Nerozhoduje podle
+jedné vlastnosti: kombinuje 25 kritérií z pixelů (oddělení a ostrost objektu, světlo,
+barvy, kompozice, plocha pleti, postavy ve scéně). Myšlenky kritérií vycházejí
+z odborné literatury o hodnocení fotografií (Ke a kol. 2006, Luo a Tang 2008,
+Hasler a Süsstrunk 2003, Kovač a kol. 2003), implementace je vlastní.
+
+Váhy kritérií se učí jen z rozhodnutí daného fotografa, pro každý žánr zvlášť:
+ve dvojicích fotek z jedné zakázky porovnává vybranou s nevybranou (párové řazení,
+inspirace Yeh a kol. 2010). Učit lze z vlastních voleb K/X, nebo ze starší zakázky
+(složka originálů proti složce vydaných fotek, párování podle názvu souboru).
+Výběr bere nejdřív jednu fotku z každé série, druhou až potom. U vybraných fotek
+ukáže hvězdičku a kritéria, která rozhodla. Verdikt K/R/X nemění a nic nevyřazuje.
+Profil se ukládá v místním profilu aplikace: jen váhy, žádné fotky ani názvy.
+
+Výběr je zatím orientační. Na archivu 29 zakázek (5 556 fotek, 779 vydaných), kde
+se každá zakázka hodnotila profilem naučeným jen z ostatních, zachytil výběr
+dvojnásobné velikosti 283 vydaných fotek, náhodný výběr 260 (AUC 0,53).
+
 ## Lokální retuš
 
+**Štětcová retuš** dopočítá přetřené místo z pixelů téže fotky: hledá podobné
+kousky textury ve více měřítkách a skládá z nich výplň. Neběží žádný model a nic
+se nestahuje. Výpočet probíhá ve workeru v původním rozlišení; velmi velké oblasti
+se počítají zmenšené a dostanou zrno podle okolí.
 **Klonování** kopíruje skutečnou texturu ze vzorku vybraného pomocí Alt + kliknutí.
 **Hojivý štětec** přenese jemnou texturu a přizpůsobí její barevnost cílovému místu.
-Oba nástroje pracují bez modelu, zachovávají sílu masky a společnou historii.
-U modelové retuše lze vypnout konzervativní sjednocení barvy na hladkém okraji masky.
+Volbou **Sladit barvu s okolím** lze vypnout konzervativní sjednocení barvy na okraji masky.
 
-Modelová štětcová retuš a klikací laso běží přes ONNX Runtime Web ve workerech.
-Tyto cesty fotku neposílají do cloudového modelu a nevyžadují API klíč.
-
-| Model | Úloha | Velikost podle souborů v konfiguraci |
-|---|---|---|
-| MI-GAN | Rychlá retuš | přibližně 28 MB |
-| LaMa | Detailní retuš | přibližně 208 MB |
-| SAM 2.1 tiny int8 | Masky pro klikací laso | přibližně 62 MB |
-
-Volba **Automaticky** používá MI-GAN pro retušovanou oblast do 14 400 pixelů
-v rozměrech původní fotky a LaMa pro větší oblast. Model se volí pro každou
-zpracovávanou oblast zvlášť; neprovádí rozpoznávání lidí.
-Rychlý model se připravuje při otevření retuše; další modely se načítají podle potřeby.
+**Chytré laso** rozdělí fotku na úseky podle barev a hran. Klik spojí úseky kolem
+místa kliknutí a nabídne rozsah **Část / Objekt / Celek**; další klik přidá, Alt + klik ubere.
+Laso nerozpoznává objekty, drží se barevných a obrysových hranic.
 
 Vzdálené části masky dostanou vlastní výřezy místo společného zmenšení celé oblasti.
 Blízké části s překrývajícím se okolím se slučují; počet zpracovávaných oblastí je
-omezen na 16. Souvislý objekt se nerozděluje na dlaždice. **Okolí retuše** nabízí
-vyvážený výřez, jemný detail s těsnějším výřezem nebo širší okolní scénu.
-Volba **Porovnat varianty před použitím** nejprve připraví až tři odlišné výřezy
+omezen na 16. **Okolí retuše** určuje, jak daleko smí výplň hledat materiál:
+vyvážené, jemný detail z blízkého okolí, nebo širší okolí.
+Volba **Porovnat varianty před použitím** nejprve připraví až tři varianty
 stejné masky. Do fotky se vloží až vybraný výsledek jako jeden krok historie;
-zrušení ani Escape fotografii nemění. Shodné výřezy se zobrazí jen jednou.
+zrušení ani Escape fotografii nemění. Shodné varianty se zobrazí jen jednou.
 
-Výchozí vstup modelu zůstává 512 × 512. U explicitní volby **Detailní** lze zapnout
-**Vyšší detail** až 1024 × 1024; malé výřezy zůstávají na 512 × 512. Používají se
-stejné váhy LaMa: v paměti se upraví pouze metadata rozměrů vstupu, stažený soubor
-ani jeho cache se nemění. Vyšší rozlišení potřebuje více paměti a času a nemusí
-vytvořit lepší výsledek. Automatický a rychlý režim používají 512 × 512.
-
-Výřez zachovává proporce; zbývající plochu vstupu vyplní zrcadlené okraje a výsledek
-se prolne zpět do fotky. Rozměry plátna zůstávají zachované; detail doplněné velké
-oblasti je stále omezený vstupem modelu. Pracovní kopie retuše se ukládá
-bezeztrátově do PNG, takže
-opakované tahy nepřidávají JPEG kompresi. JPEG lze zvolit při konečném exportu.
+Pracovní kopie retuše se ukládá bezeztrátově do PNG, takže opakované tahy
+nepřidávají JPEG kompresi. JPEG lze zvolit při konečném exportu.
 Pracovní PNG může zabírat více místa než původní JPEG.
-Laso poskytuje kandidátní masky; přesný obrys ani kvalita doplnění nejsou zaručené.
+Laso ani výplň nezaručují přesný obrys a kvalitu doplnění; velká místa se
+složitou scénou mohou vyžadovat další tah nebo klonování.
 Výkon závisí na zařízení, prohlížeči a zvolené výpočetní cestě.
 
 ## Připojení a data
 
 | Funkce nebo zdroj | Připojení / uložení |
 |---|---|
-| Culling | Lokální přibalený U²-NetP, bez externích požadavků a klíče |
-| Vývojové závislosti | `npm ci` a první Rust build stahují závislosti; instalovaný uživatel je nepotřebuje |
-| Retuš a klikací laso | Modely se načítají z Hugging Face, URL jsou připnuté na commit; cache je v profilu WebView nebo prohlížeče |
-| Písmo rozhraní | Google Fonts; webová PWA má pravidla pro jejich cache, desktop PWA nepoužívá |
-| Laso podle popisu | Stále používá Gemini a posílá zmenšenou fotografii, delší strana nejvýše 1 536 px |
-| Úprava textem | Stále posílá fotografii do Gemini |
+| Culling a automatický výběr | Vlastní algoritmy ve workeru, bez modelu, sítě a klíče |
+| Retuš a chytré laso | Vlastní algoritmy ve workeru, bez modelu, sítě a klíče |
+| Písmo rozhraní | Přibalené (Inter, Manrope, Geist Mono, licence OFL-1.1), nic se nestahuje |
+| Profil automatického výběru | Místní profil aplikace (localStorage); jen váhy kritérií pro každý žánr |
 | Projekty, klienti a rozpracovaná sada | IndexedDB v místním profilu; snímky, úpravy a historie, bez synchronizace mezi zařízeními |
+| Vývojové závislosti | `npm ci` a první Rust build stahují závislosti; instalovaný uživatel je nepotřebuje |
 
-Dvě Gemini funkce patří pouze do editoru a vyžadují vlastní klíč. Výchozí uložení
-klíče je na relaci; trvalé uložení vyžaduje potvrzení. Nejsou součástí cullingu.
-Klíč nepatří do repozitáře ani do buildu.
-
-Cache může umožnit další použití modelů bez internetu, ale její dostupnost a kvóta
-nejsou zaručené. PWA konfigurace sama nedokazuje úplný offline provoz všech funkcí.
+Bezpečnostní politika desktopové aplikace (`src-tauri/tauri.conf.json`) povoluje
+připojení jen k vlastním souborům aplikace a jejímu IPC. API klíč nikde není potřeba;
+klíč uložený staršími verzemi se při spuštění smaže.
 
 Místní profil **není nezávislá záloha fotografií**. IndexedDB ukládá kopie snímků
 odděleně od nastavení, při posunu posuvníku se znovu nezapisují obrazová data.
@@ -310,7 +313,9 @@ Při odinstalaci je odstranění dat samostatná volba.
   Předchozí nativní a browserové kontroly popisují [poznámky k 0.1.7](docs/releases/0.1.7.md) a [0.1.6](docs/releases/0.1.6.md). Instalace na čistých Windows není ověřená.
 - Syntetické kontroly a místní fotografické sady neprokazují obecnou přesnost
   napříč žánry, fotoaparáty a RAW soubory.
-- Kompletní ověření retuše ve všech prohlížečích a na všech GPU nebylo provedeno.
+- Současný zdrojový kód (5. 12. 2026): TypeScript, 213 testů ve 29 souborech a desktopový frontend build.
+  Instalátor z něj zatím nebyl vydán.
+- Retuš bez modelu není ověřená na všech typech scén; velké složité oblasti mohou vyžadovat ruční dokončení.
 
 Historický audit a záznam implementace: [docs/culling-local-audit.md](docs/culling-local-audit.md).
 Starší soubory v `docs/plans/` jsou návrhy, nikoli potvrzení současných funkcí.
@@ -319,5 +324,5 @@ Starší soubory v `docs/plans/` jsou návrhy, nikoli potvrzení současných fu
 
 Postup pro bug reporty, změny a ověření: [CONTRIBUTING.md](CONTRIBUTING.md).
 Správce: [CONTRIBUTORS.md](CONTRIBUTORS.md).
-Zdrojový kód je pod [licencí MIT](LICENSE). Závislosti a modely mají vlastní licence;
-odkazy na použité modely jsou v `utils/inpaintModels.ts` a `utils/segmentModel.ts`.
+Zdrojový kód je pod [licencí MIT](LICENSE). Závislosti mají vlastní licence;
+přibalená písma jsou pod licencí OFL-1.1.

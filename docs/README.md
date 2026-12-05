@@ -6,16 +6,20 @@ directional motion-blur and back-focus rejection, optical series ranking, photo-
 EXIF micro-strip, subject-centered 1:1 inspection, Contact Sheet light-table grid, batch adjustment sync,
 and darkroom UI polish. See [release 0.1.8](releases/0.1.8.md) and [previous release 0.1.7](releases/0.1.7.md).
 
+The current source code goes further and is not released yet: no machine-learning models,
+no cloud features and no network access; retouching, lasso, culling and the new automatic
+selection are own algorithms. See [unreleased changes](releases/unreleased.md).
+
 - [Český přehled funkcí, dat a omezení](../README.md)
 - [English feature, data and limitation guide](../README.en.md)
 - [Windows installation, updates and native verification](desktop.md)
-- [Local culling: full originals, zoom, comparison and shortcuts (Czech)](culling.md)
+- [Local culling: measurement, automatic selection, comparison and shortcuts (Czech)](culling.md)
 - [Release 0.1.8: adaptive strictness, optical defect rejection and darkroom UX](releases/0.1.8.md)
 - [Release 0.1.7: local automatic analysis and photo-by-photo review](releases/0.1.7.md)
 - [Release 0.1.6: clear the working photo set](releases/0.1.6.md)
 - [Release 0.1.5: model reuse and brush response](releases/0.1.5.md)
 - [Release 0.1.4: retouching, subject regions and verified duplicates](releases/0.1.4.md)
-- [Unreleased status and archived implementation history](releases/unreleased.md)
+- [Unreleased changes: fully local, no models, automatic selection](releases/unreleased.md)
 - [Current interface screenshots](../demo-screenshots/README.md)
 - [Previous release 0.1.3](releases/0.1.3.md)
 - [Previous release 0.1.2](releases/0.1.2.md)
