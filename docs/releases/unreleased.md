@@ -1,7 +1,7 @@
 # Unreleased
 
-No unpublished application changes on `main` after [release 0.1.8](0.1.8.md).
-The latest published Windows development preview is `0.1.8` (`local-2.0`).
+No unpublished application changes after [release 0.1.9](0.1.9.md).
+The latest published Windows development preview is `0.1.9` (`local-2.0`).
 
 ## Archived development log before 0.1.7
 

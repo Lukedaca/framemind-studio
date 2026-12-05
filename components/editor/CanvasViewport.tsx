@@ -43,7 +43,7 @@ interface CanvasViewportProps {
   onStrokeEnd?: (sample?: SampleStroke) => void;
   /** Klik chytrým lasem v souřadnicích fotky; `subtract` = s Alt. */
   onLassoClick?: (point: { x: number; y: number }, subtract: boolean) => void;
-  /** Maska zůstane vidět a pulzuje, dokud model počítá. */
+  /** Maska zůstane vidět a pulzuje, dokud se počítá výplň. */
   processing?: boolean;
   className?: string;
 }

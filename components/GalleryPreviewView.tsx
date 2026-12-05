@@ -1,7 +1,7 @@
 import React, { useMemo, useState, useEffect } from 'react';
 import { useProject } from '../contexts/ProjectContext';
 import { useTranslation } from '../contexts/LanguageContext';
-import { ThumbsUpIcon, XIcon, ChevronDoubleLeftIcon, UploadIcon } from './icons';
+import { XIcon, ChevronDoubleLeftIcon } from './icons';
 import { AnimatePresence, motion } from 'framer-motion';
 
 interface GalleryPreviewViewProps {
@@ -10,26 +10,11 @@ interface GalleryPreviewViewProps {
 
 const GalleryPreviewView: React.FC<GalleryPreviewViewProps> = ({ projectId }) => {
   const { t } = useTranslation();
-  const { projects, updateProject } = useProject();
+  const { projects } = useProject();
   const project = useMemo(() => projects.find((item) => item.id === projectId), [projects, projectId]);
   
+  // Local preview of the selected photos only; nothing is published or synced.
   const [selectedImageId, setSelectedImageId] = useState<string | null>(null);
-  const [favorites, setFavorites] = useState<Set<string>>(new Set());
-
-  // Load favorites from project if available (mocking persistency)
-  useEffect(() => {
-     // In a real app, this would sync with backend
-  }, [projectId]);
-
-  const toggleFavorite = (e: React.MouseEvent, id: string) => {
-      e.stopPropagation();
-      setFavorites(prev => {
-          const next = new Set(prev);
-          if (next.has(id)) next.delete(id);
-          else next.add(id);
-          return next;
-      });
-  };
 
   if (!project) {
     return (
@@ -71,18 +56,7 @@ const GalleryPreviewView: React.FC<GalleryPreviewViewProps> = ({ projectId }) =>
       <header className="fixed top-0 w-full z-40 bg-gradient-to-b from-black/80 to-transparent p-6 flex justify-between items-center backdrop-blur-sm">
           <div>
               <h1 className="text-xl font-bold tracking-tight">{project.name}</h1>
-              <p className="text-xs text-gray-400 mt-0.5">{visibleFiles.length} photos • {new Date().toLocaleDateString()}</p>
-          </div>
-          <div className="flex gap-4">
-              <div className="flex items-center gap-2 bg-white/10 px-4 py-2 rounded-full backdrop-blur-md border border-white/10">
-                  <ThumbsUpIcon className="w-4 h-4 text-pink-500" />
-                  <span className="text-sm font-bold">{favorites.size}</span>
-              </div>
-              {project.gallery.allowDownload && (
-                <button className="px-5 py-2 bg-white text-black rounded-full text-xs font-bold hover:bg-gray-200 transition-colors">
-                  Download All
-                </button>
-              )}
+              <p className="text-xs text-gray-400 mt-0.5">{t.crm_gallery_count}: {visibleFiles.length}</p>
           </div>
       </header>
 
@@ -103,23 +77,9 @@ const GalleryPreviewView: React.FC<GalleryPreviewViewProps> = ({ projectId }) =>
                       
                       {/* Hover Overlay */}
                       <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex flex-col justify-end p-4">
-                          <div className="flex justify-between items-end">
-                              <span className="text-xs font-mono text-gray-300">{file.file.name}</span>
-                              <button 
-                                onClick={(e) => toggleFavorite(e, file.id)}
-                                className={`p-2 rounded-full backdrop-blur-md transition-all ${favorites.has(file.id) ? 'bg-pink-500 text-white shadow-[0_0_15px_rgba(236,72,153,0.6)]' : 'bg-white/10 text-white hover:bg-white/20'}`}
-                              >
-                                  <ThumbsUpIcon className="w-5 h-5" />
-                              </button>
-                          </div>
+                          <span className="text-xs font-mono text-gray-300">{file.file.name}</span>
                       </div>
                       
-                      {/* Persistent Favorite Indicator */}
-                      {favorites.has(file.id) && (
-                          <div className="absolute top-3 right-3 p-1.5 bg-pink-500 rounded-full shadow-lg z-10 pointer-events-none">
-                              <ThumbsUpIcon className="w-3 h-3 text-white" />
-                          </div>
-                      )}
                   </div>
               ))}
           </div>
@@ -159,20 +119,6 @@ const GalleryPreviewView: React.FC<GalleryPreviewViewProps> = ({ projectId }) =>
                         className="max-w-full max-h-[85vh] object-contain shadow-2xl rounded-sm"
                       />
                       
-                      {/* Lightbox Footer */}
-                      <div className="absolute -bottom-16 left-0 right-0 flex justify-center items-center gap-6">
-                          <button 
-                            onClick={(e) => toggleFavorite(e, visibleFiles[selectedImageIndex].id)}
-                            className={`flex items-center gap-2 px-6 py-3 rounded-full font-bold transition-all ${
-                                favorites.has(visibleFiles[selectedImageIndex].id) 
-                                ? 'bg-pink-500 text-white shadow-lg shadow-pink-500/30' 
-                                : 'bg-white/10 text-white hover:bg-white/20'
-                            }`}
-                          >
-                              <ThumbsUpIcon className="w-5 h-5" />
-                              {favorites.has(visibleFiles[selectedImageIndex].id) ? 'Liked' : 'Like'}
-                          </button>
-                      </div>
                   </div>
 
               </motion.div>

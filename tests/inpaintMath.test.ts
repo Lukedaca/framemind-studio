@@ -1,59 +1,47 @@
 import { describe, expect, it } from 'vitest';
 import {
-  MODEL_SIZE,
-  inpaintContextFactor,
-  fitInpaintViewport,
-  computeInpaintCrop,
-  grainSigma,
-  missingGrain,
-  pickAutoModel,
+  MAX_FILL_HOLE_PX,
+  MIN_CONTEXT_MARGIN_PX,
+  computeFillCrop,
   dilateMask,
+  fillDilation,
+  fillWorkScale,
+  grainSigma,
   maskBoundingBox,
-  planarToRgba,
-  rgbaToPlanar,
+  missingGrain,
 } from '../utils/inpaintMath';
 
-describe('retouch context crops', () => {
-  it('offers tighter detail and wider scene context without changing the default', () => {
-    const box = { x: 1800, y: 1200, width: 360, height: 240 };
-    for (const model of ['fast', 'quality'] as const) {
-      const detail = computeInpaintCrop(box, 6000, 4000, inpaintContextFactor(model, 'detail'));
-      const automatic = computeInpaintCrop(box, 6000, 4000, inpaintContextFactor(model));
-      const wide = computeInpaintCrop(box, 6000, 4000, inpaintContextFactor(model, 'wide'));
-      expect(detail.width).toBeLessThan(automatic.width);
-      expect(automatic.width).toBeLessThan(wide.width);
-      expect(automatic).toEqual(computeInpaintCrop(box, 6000, 4000, model === 'fast' ? 2 : 4));
-      for (const crop of [detail, automatic, wide]) {
-        expect(crop.x).toBeLessThanOrEqual(box.x);
-        expect(crop.y).toBeLessThanOrEqual(box.y);
-        expect(crop.x + crop.width).toBeGreaterThanOrEqual(box.x + box.width);
-        expect(crop.y + crop.height).toBeGreaterThanOrEqual(box.y + box.height);
-      }
-    }
+describe('computeFillCrop', () => {
+  it('adds a margin proportional to the hole and grows with the chosen context', () => {
+    const hole = { x: 2000, y: 1000, width: 300, height: 400 };
+    const detail = computeFillCrop(hole, 6000, 4000, 'detail');
+    const auto = computeFillCrop(hole, 6000, 4000, 'auto');
+    const wide = computeFillCrop(hole, 6000, 4000, 'wide');
+    expect(auto).toEqual({ x: 2000 - 440, y: 1000 - 440, width: 300 + 880, height: 400 + 880 });
+    expect(detail.width).toBeLessThan(auto.width);
+    expect(wide.width).toBeGreaterThan(auto.width);
+  });
+
+  it('keeps a minimum margin for tiny spots and clips at the photo edge', () => {
+    expect(computeFillCrop({ x: 100, y: 100, width: 4, height: 4 }, 1000, 800)).toEqual({
+      x: 100 - MIN_CONTEXT_MARGIN_PX, y: 100 - MIN_CONTEXT_MARGIN_PX,
+      width: 4 + 2 * MIN_CONTEXT_MARGIN_PX, height: 4 + 2 * MIN_CONTEXT_MARGIN_PX,
+    });
+    const edge = computeFillCrop({ x: 0, y: 700, width: 50, height: 100 }, 1000, 800);
+    expect(edge.x).toBe(0);
+    expect(edge.y + edge.height).toBe(800);
   });
 });
 
-describe('fitInpaintViewport', () => {
-  it('preserves square inputs and letterboxes landscape and portrait without stretching', () => {
-    expect(fitInpaintViewport(512, 512)).toEqual({ x: 0, y: 0, width: 512, height: 512 });
-    expect(fitInpaintViewport(2048, 512)).toEqual({ x: 0, y: 192, width: 512, height: 128 });
-    expect(fitInpaintViewport(512, 2048)).toEqual({ x: 192, y: 0, width: 128, height: 512 });
+describe('fillDilation / fillWorkScale', () => {
+  it('dilates more for larger (more blurred) objects', () => {
+    expect(fillDilation({ x: 0, y: 0, width: 20, height: 10 })).toBe(4);
+    expect(fillDilation({ x: 0, y: 0, width: 280, height: 360 })).toBe(18);
   });
-  it('keeps thin strips encodable and all content inside model bounds', () => {
-    for (const [width, height] of [[1, 2000], [6000, 1], [4000, 3000], [333, 777]]) {
-      const v = fitInpaintViewport(width, height);
-      expect(v.width).toBeGreaterThanOrEqual(1);
-      expect(v.height).toBeGreaterThanOrEqual(1);
-      expect(v.x).toBeGreaterThanOrEqual(0);
-      expect(v.y).toBeGreaterThanOrEqual(0);
-      expect(v.x + v.width).toBeLessThanOrEqual(MODEL_SIZE);
-      expect(v.y + v.height).toBeLessThanOrEqual(MODEL_SIZE);
-      expect(Math.max(v.width, v.height)).toBe(MODEL_SIZE);
-    }
-  });
-  it('rejects empty or nonfinite images', () => {
-    expect(() => fitInpaintViewport(0, 512)).toThrow(RangeError);
-    expect(() => fitInpaintViewport(512, Infinity)).toThrow(RangeError);
+
+  it('downscales only holes above the compute budget', () => {
+    expect(fillWorkScale(MAX_FILL_HOLE_PX)).toBe(1);
+    expect(fillWorkScale(MAX_FILL_HOLE_PX * 4)).toBeCloseTo(0.5, 6);
   });
 });
 
@@ -74,58 +62,6 @@ describe('maskBoundingBox', () => {
     const alpha = new Uint8Array(4);
     alpha[1] = 5;
     expect(maskBoundingBox(alpha, 2, 2, 10)).toBeNull();
-  });
-});
-
-describe('computeInpaintCrop', () => {
-  it('malá maska dostane aspoň 512 px čtverec vycentrovaný na ní', () => {
-    const crop = computeInpaintCrop({ x: 1000, y: 1000, width: 40, height: 20 }, 4000, 3000);
-    expect(crop.width).toBe(MODEL_SIZE);
-    expect(crop.height).toBe(MODEL_SIZE);
-    expect(crop.x + crop.width / 2).toBeCloseTo(1020, 0);
-    expect(crop.y + crop.height / 2).toBeCloseTo(1010, 0);
-  });
-
-  it('velká maska dostane okolí pro kontext', () => {
-    const crop = computeInpaintCrop({ x: 500, y: 500, width: 600, height: 300 }, 6000, 4000);
-    expect(crop.width).toBe(1200);
-    expect(crop.x).toBeLessThanOrEqual(500);
-    expect(crop.x + crop.width).toBeGreaterThanOrEqual(1100);
-  });
-
-  it('u okraje se výřez posune, nezmenší', () => {
-    const crop = computeInpaintCrop({ x: 0, y: 0, width: 30, height: 30 }, 4000, 3000);
-    expect(crop).toEqual({ x: 0, y: 0, width: 512, height: 512 });
-    const far = computeInpaintCrop({ x: 3980, y: 2980, width: 20, height: 20 }, 4000, 3000);
-    expect(far.x + far.width).toBe(4000);
-    expect(far.y + far.height).toBe(3000);
-  });
-
-  it('malá fotka: výřez nepřeteče', () => {
-    const crop = computeInpaintCrop({ x: 10, y: 10, width: 20, height: 20 }, 300, 200);
-    expect(crop.width).toBe(200);
-    expect(crop.x).toBeGreaterThanOrEqual(0);
-    expect(crop.x + crop.width).toBeLessThanOrEqual(300);
-  });
-
-  it('maska delší než kratší strana fotky: vezme celou fotku', () => {
-    const crop = computeInpaintCrop({ x: 100, y: 1000, width: 3500, height: 60 }, 4000, 3000);
-    expect(crop).toEqual({ x: 0, y: 0, width: 4000, height: 3000 });
-  });
-
-  it('výřez vždy obsahuje celou masku', () => {
-    const cases = [
-      { x: 10, y: 2900, width: 700, height: 90 },
-      { x: 3500, y: 100, width: 480, height: 480 },
-      { x: 1200, y: 800, width: 1400, height: 1000 },
-    ];
-    for (const m of cases) {
-      const c = computeInpaintCrop(m, 4000, 3000);
-      expect(c.x).toBeLessThanOrEqual(m.x);
-      expect(c.y).toBeLessThanOrEqual(m.y);
-      expect(c.x + c.width).toBeGreaterThanOrEqual(m.x + m.width);
-      expect(c.y + c.height).toBeGreaterThanOrEqual(m.y + m.height);
-    }
   });
 });
 
@@ -152,23 +88,6 @@ describe('dilateMask', () => {
     const copy = dilateMask(mask, 2, 2, 0);
     expect(Array.from(copy)).toEqual([1, 0, 0, 0]);
     expect(copy).not.toBe(mask);
-  });
-});
-
-describe('rgbaToPlanar / planarToRgba', () => {
-  it('jsou navzájem inverzní (kromě alfy)', () => {
-    const rgba = new Uint8ClampedArray([10, 20, 30, 255, 40, 50, 60, 128]);
-    const planar = rgbaToPlanar(rgba, 2);
-    expect(Array.from(planar)).toEqual([10, 40, 20, 50, 30, 60]);
-    expect(Array.from(planarToRgba(planar, 2))).toEqual([10, 20, 30, 255, 40, 50, 60, 255]);
-  });
-});
-
-describe('pickAutoModel', () => {
-  it('drobnost jde na rychlý model, hlava na detailní', () => {
-    expect(pickAutoModel(40 * 40)).toBe('fast');
-    expect(pickAutoModel(120 * 120)).toBe('fast');
-    expect(pickAutoModel(300 * 430)).toBe('quality');
   });
 });
 

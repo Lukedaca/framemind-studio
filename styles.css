@@ -1,4 +1,3 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..700&family=Manrope:wght@500..800&family=Geist+Mono:wght@400;500&display=swap');
 
 @tailwind base;
 @tailwind components;
@@ -33,7 +32,7 @@ body {
 
 body {
   color: #e6e6ee;
-  font-family: 'Inter', system-ui, sans-serif;
+  font-family: 'Inter Variable', system-ui, sans-serif;
   font-optical-sizing: auto;
   /* cv05 = l s ocáskem (nezamění se s I), cv08 = přeškrtnutá nula, tnum = čísla
      posuvníků a počtů fotek neposkakují */
@@ -57,7 +56,7 @@ body::after {
 /* Titulková sazba: Manrope má geometrii nápisu FrameMind z loga. Tracking
    nejvýš -0.022em — s víc se v češtině začnou srážet háčky a čárky. */
 .font-display {
-  font-family: 'Manrope', 'Inter', system-ui, sans-serif;
+  font-family: 'Manrope Variable', 'Inter Variable', system-ui, sans-serif;
   font-weight: 700;
   letter-spacing: -0.022em;
   font-feature-settings: 'tnum' 0;
@@ -93,7 +92,7 @@ body::after {
 
 /* Nápis značky: Frame bílá, Mind ve spektru loga — sazba, ne obrázek. */
 .fm-wordmark {
-  font-family: 'Manrope', system-ui, sans-serif;
+  font-family: 'Manrope Variable', system-ui, sans-serif;
   font-weight: 800;
   letter-spacing: -0.03em;
   line-height: 1;
@@ -175,7 +174,7 @@ body::after {
   height: 44px;
   padding: 0 1.2rem;
   border-radius: 13px;
-  font-family: 'Manrope', 'Inter', system-ui, sans-serif;
+  font-family: 'Manrope Variable', 'Inter Variable', system-ui, sans-serif;
   font-size: 14px;
   font-weight: 700;
   letter-spacing: 0;
@@ -498,7 +497,7 @@ body::after {
   align-items: center;
   justify-content: center;
   border-radius: 50%;
-  font-family: 'Geist Mono', ui-monospace, monospace;
+  font-family: 'Geist Mono Variable', ui-monospace, monospace;
   font-size: 11px;
   font-weight: 500;
   background: rgba(255, 255, 255, 0.06);
@@ -557,7 +556,7 @@ body::after {
   height: 18px;
   padding: 0 5px;
   border-radius: 5px;
-  font-family: 'Geist Mono', ui-monospace, monospace;
+  font-family: 'Geist Mono Variable', ui-monospace, monospace;
   font-size: 10px;
   font-weight: 600;
   line-height: 1;

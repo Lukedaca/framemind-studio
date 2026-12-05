@@ -14,7 +14,6 @@ interface ProjectDetailViewProps {
   onStartUpload: () => void;
   onOpenEditor: (fileId: string) => void;
   onOpenGalleryPreview: () => void;
-  onOpenApiKeyModal?: () => void;
 }
 
 const tabs = ['info', 'photos', 'gallery', 'activity'] as const;
@@ -26,7 +25,6 @@ const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
   onStartUpload,
   onOpenEditor,
   onOpenGalleryPreview,
-  onOpenApiKeyModal,
 }) => {
   const { t } = useTranslation();
   const { clients, projects, updateProject } = useProject();
@@ -124,7 +122,7 @@ const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
             >
               {t.crm_upload_to_project}
             </button>
-            {project.gallery.published && (
+            {project.gallery.selectedFileIds.length > 0 && (
               <button
                 onClick={onOpenGalleryPreview}
                 className="px-4 py-2 rounded-xl text-xs font-semibold border border-accent/40 text-accent"

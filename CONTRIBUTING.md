@@ -27,7 +27,6 @@ user-visible behavior changes.
 ```bash
 npm run typecheck
 npm run test:run
-npm run build
 npm run build:desktop
 ```
 
@@ -43,25 +42,27 @@ For native changes, build and exercise the Windows installer with
 [docs/desktop.md](docs/desktop.md). Windows CI builds an installer artifact and
 does not publish a release or deploy anything. Keep `Cargo.lock` committed.
 Use and await `confirmAction` for confirmations. It selects the public Tauri
-dialog API in desktop mode and browser confirmation in web mode.
+dialog API in desktop mode and browser confirmation during browser development.
 
-## Preserve culling boundaries
+## Preserve local boundaries
 
-Culling is local and deterministic. Its import graph must not reach Gemini,
-API-key management, remote inference, runtime model downloads or usage tracking.
-The sole model path is bundled U²-NetP through `workers/cullingSubject.ts`:
-verify its exact size and SHA-256 before inference, keep model/WASM URLs on the
-application origin, and preserve the bundled attribution and Apache-2.0 license.
-Inference uses one WASM thread inside the culling worker. Cross-origin isolation
-alone does not establish nested pthread support in packaged WebView2.
+Studio is fully local and desktop only. Do not add machine-learning models
+(downloaded or bundled), cloud services, API keys, remote inference or usage
+tracking. Culling, automatic selection, retouching and the lasso are own
+algorithms over the photo's pixels; ideas from published research are welcome,
+copying or reverse-engineering other products is not. Culling must work from
+pixels for any camera or phone; do not add brand-specific metadata readers.
+The desktop CSP allows only the application's own files and IPC; keep it that way.
+
+Culling is deterministic. `tests/cullingBoundary.test.ts` guards its import graph.
 Keep preview limits visible. Preserve manual choices across reruns and profile
 changes, require confirmation for set removal, and leave original disk files intact.
 Automatic suggestions may include keep, review or reject with an explained technical reason.
 Preserve manual decisions; removing rejected images from the set still requires confirmation.
 
-The editor currently contains separate local ONNX paths and two Gemini paths.
-Document their actual data flow instead of claiming that the entire application
-is offline.
+Automatic selection only orders and marks photos; it must never change a K/R/X
+verdict or reject anything. Its profile stores criterion weights only, never photos
+or file names. Report its accuracy as measured on real shoots, not as a promise.
 
 ## Optional browser smoke check
 
@@ -166,47 +167,7 @@ attach it to a normal working profile. A native reload is checked by the script;
 a complete native process restart must be checked separately with the same
 isolated profile. Reports go to ignored output.
 
-For local retouching, place the exact model files configured in
-`utils/inpaintModels.ts` in ignored `output/playwright/retouch-quality/` as
-`fast.onnx` and `quality.onnx`, then run `node scripts/retouch-quality-smoke.mjs`.
-The script checks file sizes, seeds an isolated browser cache from those local
-copies, and blocks external requests. It exercises both real models on synthetic
-images, crop proportions, lossless saves and preservation outside the patch.
-Metrics and before/after PNGs are written beside the test models. This is not
-an assessment of retouch quality on real photographs or native WebView2 evidence.
-
-Run `node scripts/retouch-adaptive-smoke.mjs --hd` for the adaptive retouch path,
-using the same local `fast.onnx` and `quality.onnx` files and `EDITOR_SMOKE_URL`.
-The browser path checks separated repair regions, unchanged source pixels and
-pixels outside the patch. The editor checks distinct context variants, Cancel
-and Escape, one history step on Apply, exact Undo/Redo and an actual 1024-pixel
-LaMa worker request. It uses synthetic photographs, not a representative quality
-benchmark. Reports and screenshots go to ignored `output/playwright/retouch-adaptive/`.
-The script launches an isolated Chromium context by default. For native UI checks,
-set `DESKTOP_SMOKE_CDP` to a Tauri/WebView2 instance started with a separate test
-profile; the script attaches to that instance. A Chromium run alone does not
-establish native application behavior.
-
-For a short native clone-brush check without model inference, run
-`powershell.exe -NoProfile -File scripts/windows-retouch-smoke.ps1 -Quick`.
-It checks a real source sample, a lossless working copy and unchanged originals.
-Add `-ModelCheck` to exercise actual MI-GAN inference, cached reopening and a
-second repair. It uses the local fast-model file, does not decode whole images
-while polling computation, and checks the original JPEG's complete SHA-256.
-
-After a desktop build, run
-`powershell.exe -NoProfile -File scripts/windows-retouch-smoke.ps1 -Hd` for the
-native check. It refuses an already running Studio, creates a separate WebView2
-profile, seeds models directly into its cache without changing CSP, and compares
-the normal workspace's IndexedDB/localStorage file hashes before and after.
-
-For the bounded 24 MP retouch-response comparison, run
-`node scripts/retouch-performance-smoke.mjs` with the local `fast.onnx` file above.
-It compares the 0.1.4 brush with the current source, checks unchanged mask pixels,
-counts redundant drawing/blur work and verifies shared model preparation plus
-actual MI-GAN inference. It uses an isolated browser and a 150-second deadline.
-
 ## License
 
 Contributions are submitted under the repository's MIT license. Retain third-party
-license notices and document the source and license of any added model or asset.
+license notices and document the source and license of any added asset.

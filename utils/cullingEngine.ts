@@ -14,7 +14,7 @@ export const CULLING_STRICTNESS_MODES: CullingStrictnessMode[] = ['auto', 'conse
 
 /**
  * Optical evidence for one delivery size. Only without a photographer-chosen focus
- * area: the salient object is the model's guess, the chosen area is the intent.
+ * area: the lattice only estimates the subject from pixels, the chosen area is the intent.
  */
 function optics(metrics: CullingMetrics, target: CullingOutputTarget): OpticsVerdict | undefined {
   if (focusMeasurements(metrics).length || !reliableOptics(metrics.optics)) return undefined;
@@ -89,7 +89,25 @@ export function computeFinalScore(metrics: CullingMetrics, genre: CullingGenre |
 type DecisionContext = Pick<CullingResult, 'duplicateGroupId' | 'isBestInGroup' | 'groupKind' | 'similarityToBest' | 'relativeSharpness' | 'scoreGap' | 'referenceDetailConfidence' | 'relativeNativeSharpness' | 'referenceNativeSharpness' | 'duplicateVerified' | 'intent' | 'focusComparisonVerified' | 'relativeFocusSharpness' | 'referenceFocusSharpness' | 'target' | 'strictness' | 'opticalSeriesBlur' | 'referenceOpticalBlur' | 'opticalSeriesRatio'>;
 // Texture-energy blur signals. Measured edge blur in pixels supersedes them.
 const TEXTURE_SOFT_RISKS = ['cull_risk_auto_soft', 'cull_risk_native_soft', 'cull_risk_preview_soft', 'cull_risk_detail_outside_grid', 'cull_risk_soft_vs_series', 'cull_risk_low_detail'];
+/**
+ * A lit object this large (share of the frame) means the black frame is a night or
+ * astro photo, not a ruined exposure: an eclipsed Moon covers about 0.1 %.
+ */
+const MIN_OBJECT_SHARE = 0.0001;
 const TEXTURE_BLUR_REJECTS = ['cull_reason_native_blur', 'cull_reason_auto_blur', 'cull_reason_soft_alternative'];
+/**
+ * Most object outlines are soft while the texture beside them is sharp: the focus
+ * landed behind whatever stands in front (advertising board, net, crowd). Evidence
+ * for review only, never a rejection. Calibration: Sigma–Sparta flags 7
+ * of 447 frames, 5 of them marked back-focus, none published; 9 of 681 published
+ * frames from 22 other shoots (RAW and JPEG) would go to review.
+ */
+export function focusBehindSubject(depth: CullingMetrics['depth']): boolean {
+  if (!depth || depth.version !== 1 || ![depth.edges, depth.softFront, depth.sharpFront].every(v => Number.isFinite(v) && v >= 0)) return false;
+  const votes = depth.softFront + depth.sharpFront;
+  return depth.softFront >= Math.max(20, depth.edges * 0.04) && votes > 0 && depth.softFront / votes >= 0.9;
+}
+
 export function deriveTechnicalDecision(metrics: CullingMetrics, finalScore: number,
   context: DecisionContext = {}):
   { decision: CullingDecision; reasons: string[]; risks: string[]; rejectionKind?: CullingResult['rejectionKind'] } {
@@ -126,6 +144,7 @@ export function deriveTechnicalDecision(metrics: CullingMetrics, finalScore: num
   }
   if (!focus && assessBlur && metrics.native && referenceSharpness(metrics.native) < 0.6 && metrics.native.maxLaplacianVariance >= 8 &&
       metrics.native.maxLaplacianVariance > referenceDetail(metrics.native) * 1.25) risks.push('cull_risk_detail_outside_grid');
+  if (assessBlur && !selected.length && focusBehindSubject(metrics.depth)) risks.push('cull_risk_focus_behind');
   if (metrics.highlightClipping > 0.1) risks.push('cull_risk_highlights');
   if (metrics.shadowClipping > 0.25) risks.push('cull_risk_shadows');
   if (Math.max(technical.redClip, technical.greenClip, technical.blueClip) > 0.2 && metrics.highlightClipping <= 0.1) risks.push('cull_risk_channel_clip');
@@ -249,8 +268,8 @@ export function deriveTechnicalDecision(metrics: CullingMetrics, finalScore: num
   const hasFullScaleEvidence = reliableOptics(metrics.optics) || !!metrics.native;
   const hasSharpSubject = opticallySharp || (metrics.native?.maxSharpnessScore ?? 0) >= 0.55;
   const severeExposure = strictness !== 'conservative' && hasFullScaleEvidence && !hasSharpSubject && (
-    (metrics.highlightClipping >= (strictness === 'strict' ? 0.75 : 0.88) && technical.p5 >= 210) ||
-    (metrics.shadowClipping >= (strictness === 'strict' ? 0.85 : 0.92) && technical.p95 <= 28));
+    (metrics.highlightClipping >= (strictness === 'strict' ? 0.75 : 0.88) && technical.p5 >= 210 && !(technical.darkShare! >= MIN_OBJECT_SHARE)) ||
+    (metrics.shadowClipping >= (strictness === 'strict' ? 0.85 : 0.92) && technical.p95 <= 28 && !(technical.lightShare! >= MIN_OBJECT_SHARE)));
   const rejectReasons = protectedSet ? [] : [
     ...(opticalBlur ? ['cull_reason_optics_blur'] : []),
     ...(opticalSubjectBlur ? ['cull_reason_optics_subject_blur'] : []),

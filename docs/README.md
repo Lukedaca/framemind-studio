@@ -1,15 +1,21 @@
 # FrameMind Studio documentation
 
-Latest published Windows development release: **0.1.8 / local-2.0** (Windows x64, unsigned preview).
-Release 0.1.8 adds batch-adaptive culling strictness (`Auto` / Conservative / Balanced / Strict),
+Latest published Windows development release: **0.1.9 / local-2.0** (Windows x64, unsigned preview):
+fully local with no machine-learning models, cloud features or network access; own retouching, lasso
+and culling algorithms; automatic selection learned from the photographer's decisions.
+See [release 0.1.9](releases/0.1.9.md).
+
+Release 0.1.8 added batch-adaptive culling strictness (`Auto` / Conservative / Balanced / Strict),
 directional motion-blur and back-focus rejection, optical series ranking, photo-by-photo queue filters,
 EXIF micro-strip, subject-centered 1:1 inspection, Contact Sheet light-table grid, batch adjustment sync,
 and darkroom UI polish. See [release 0.1.8](releases/0.1.8.md) and [previous release 0.1.7](releases/0.1.7.md).
 
+
 - [Český přehled funkcí, dat a omezení](../README.md)
 - [English feature, data and limitation guide](../README.en.md)
 - [Windows installation, updates and native verification](desktop.md)
-- [Local culling: full originals, zoom, comparison and shortcuts (Czech)](culling.md)
+- [Local culling: measurement, automatic selection, comparison and shortcuts (Czech)](culling.md)
+- [Release 0.1.9: fully local, no models, automatic selection](releases/0.1.9.md)
 - [Release 0.1.8: adaptive strictness, optical defect rejection and darkroom UX](releases/0.1.8.md)
 - [Release 0.1.7: local automatic analysis and photo-by-photo review](releases/0.1.7.md)
 - [Release 0.1.6: clear the working photo set](releases/0.1.6.md)

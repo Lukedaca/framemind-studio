@@ -107,9 +107,11 @@ export function readMetrics(data: Uint8ClampedArray, width: number, height: numb
   const motionBlurEstimate = gradientAnisotropy * (1 - clamp01(laplacianVariance / 120));
   const detailConfidence = clamp01(edgeDensity / 0.08) * clamp01(standardDeviation / 24);
   const p5 = percentile(histogram, count, 0.05), p95 = percentile(histogram, count, 0.95);
+  let lit = 0, dark = 0;
+  for (let v = 0; v < 256; v++) { if (v >= 48) lit += histogram[v]; if (v <= 207) dark += histogram[v]; }
   const technical: CullingTechnicalMetrics = {
     width, height, medianLuma: percentile(histogram, count, 0.5), p1: percentile(histogram, count, 0.01),
-    p5, p95, p99: percentile(histogram, count, 0.99), standardDeviation, entropy, dynamicRange: p95 - p5,
+    p5, p95, p99: percentile(histogram, count, 0.99), lightShare: lit / count, darkShare: dark / count, standardDeviation, entropy, dynamicRange: p95 - p5,
     redClip: channelHighlights[0] / count, greenClip: channelHighlights[1] / count, blueClip: channelHighlights[2] / count,
     redShadowClip: channelShadows[0] / count, greenShadowClip: channelShadows[1] / count, blueShadowClip: channelShadows[2] / count,
     laplacianVariance, tenengrad, edgeDensity, detailConfidence, noiseEstimate, noiseConfidence,

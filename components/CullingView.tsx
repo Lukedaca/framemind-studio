@@ -10,6 +10,7 @@ import { confirmAction } from '../utils/confirmAction';
 import { useTranslation } from '../contexts/LanguageContext';
 import CullingCompare from './CullingCompare';
 import CullingFocus, { formatExifStrip, type FocusFilter } from './CullingFocus';
+import CullingEyePanel from './CullingEyePanel';
 
 interface CullingViewProps {
   files: UploadedFile[];
@@ -310,6 +311,11 @@ const CullingView: React.FC<CullingViewProps> = ({ files, onSetFiles, addNotific
     next.set(id, { ...current, manualDecision: allowToggle && current.manualDecision === decision ? undefined : decision });
     setCullingMap(next); commitToFiles(next, tr('cull_manual_decision'));
   };
+  const applyEyeSelection = (picks: Map<string, { score: number; why: string[] }>) => {
+    if (sessionRef.current) return;
+    const next = new Map([...mapRef.current].map(([id, r]): [string, CullingResult] => [id, { ...r, eyePick: picks.get(id) }]));
+    mapRef.current = next; setCullingMap(next); commitToFiles(next, tr('cull_eye_select'));
+  };
   const setSeriesWinner = (groupId: string, winnerId: string) => {
     if (sessionRef.current) return;
     const next = new Map(mapRef.current);
@@ -573,6 +579,8 @@ const CullingView: React.FC<CullingViewProps> = ({ files, onSetFiles, addNotific
                 {style.label}
               </span>
             )}
+            {result?.eyePick && <span className="flex-shrink-0 text-[11px] text-fm-blue" role="img"
+              aria-label={tr('cull_eye_badge')} title={tr('cull_eye_badge') + ': ' + result.eyePick.why.map(c => tr('cull_crit_' + c)).join(', ')}>★</span>}
             <p className="min-w-0 flex-1 truncate font-mono text-[11px] text-ink-100">{file.file.name}</p>
             {result && (
               <span className="flex-shrink-0 font-mono text-[11px] font-semibold tabular-nums text-ink-300">
@@ -805,6 +813,9 @@ const CullingView: React.FC<CullingViewProps> = ({ files, onSetFiles, addNotific
             </label>
           </div>
 
+          {scored > 0 && <CullingEyePanel files={files} cullingMap={cullingMap} genre={genre} disabled={isRunning} tr={tr}
+            notify={addNotification} onSelection={applyEyeSelection} />}
+
           {/* Profil, záměr a omezení (kompaktní, rozbalitelné — výchozí otevřené pro snadný přístup) */}
           <details open className="rounded-2xl border border-border-subtle bg-elevated/40 p-3.5 space-y-3">
             <summary className="cursor-pointer text-[11px] font-bold uppercase tracking-widest text-ink-300 select-none">
@@ -848,6 +859,10 @@ const CullingView: React.FC<CullingViewProps> = ({ files, onSetFiles, addNotific
             return <div className="glass-panel rounded-2xl p-4 space-y-3" data-testid="culling-detail">
               <h3 className="text-xs font-bold">{tr('cull_detail_title')}</h3>
               <p className="text-[11px] text-gray-400">{tr(result.source === 'embedded-jpeg-preview' ? 'cull_source_raw_preview' : 'cull_source_image')}</p>
+              {result.eyePick && <section className="space-y-1" data-testid="culling-eye-why">
+                <h4 className="text-[11px] font-bold text-fm-blue">★ {tr('cull_eye_why')}</h4>
+                <ul className="text-[11px] text-gray-300 space-y-0.5">{result.eyePick.why.map(c => <li key={c}>{tr('cull_crit_' + c)}</li>)}</ul>
+              </section>}
               {result.engineVersion === CULLING_ENGINE_VERSION && reliableOptics(result.metrics.optics) && (() => {
                 const optics = result.metrics.optics!, verdict = opticsVerdict(optics, result.target ?? target);
                 const scale = outputScale(result.target ?? target, optics.sourceWidth, optics.sourceHeight);

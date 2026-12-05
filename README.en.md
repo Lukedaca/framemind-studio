@@ -10,10 +10,12 @@ FrameMind Studio is an open-source application run locally on your own computer.
 GitHub hosts the source, backup and contributions; the application is not deployed.
 The author and maintainer is [Lukáš Drštička (Lukedaca)](https://github.com/Lukedaca).
 
-**Culling runs locally:** release 0.1.8 bundles a salient-object model,
-without an API key or photo uploads.
-The entire Studio is not fully offline yet: the editor still has two cloud features,
-and retouch models and fonts are downloaded. See [Connections and data](#connections-and-data).
+**Everything runs on your computer:** Studio uses no machine-learning models, cloud
+services or API keys. Culling, automatic selection, retouching and the lasso are own
+algorithms working from the photo's pixels; fonts are bundled. The application does
+not connect to the internet; its content security policy allows only its own files.
+This applies from release 0.1.9; earlier installers still contained models and two cloud editor features.
+Details: [Connections and data](#connections-and-data).
 
 ## Install on Windows
 
@@ -21,13 +23,13 @@ The desktop version uses **Tauri 2, Rust and Microsoft WebView2**. The React
 interface runs in a dedicated application window. The installed application
 does not require Vite, a terminal or an external browser.
 
-**A client release is not available yet.** The 0.1.8 package on
-[GitHub Releases](https://github.com/Lukedaca/framemind-studio/releases/tag/v0.1.8) is an unsigned
+**A client release is not available yet.** The 0.1.9 package on
+[GitHub Releases](https://github.com/Lukedaca/framemind-studio/releases/tag/v0.1.9) is an unsigned
 development preview. Do not distribute it to clients. Windows may show SmartScreen
 or block installation; disabling protection is not part of the installation instructions.
 
 Users do not need Git, Node.js or Rust. The installer includes an offline WebView2
-installer for computers without the runtime, making it about 318 MB.
+installer for computers without the runtime, making it about 302 MB.
 Installation is per user, with shortcuts and standard uninstallation.
 Preparing a client release requires a trusted publisher signature. Signing verifies
 file origin and integrity; it does not guarantee immediate SmartScreen reputation.
@@ -35,9 +37,10 @@ file origin and integrity; it does not guarantee immediate SmartScreen reputatio
 macOS and Linux packages have not been built or verified.
 
 Build, storage and verification details: [docs/desktop.md](docs/desktop.md).
-Published development release: [0.1.8 — adaptive strictness, optical defect rejection and darkroom UX](docs/releases/0.1.8.md).
+Published development release: [0.1.9 — fully local, no models, automatic selection](docs/releases/0.1.9.md).
+Previous: [0.1.8 — adaptive strictness, optical defect rejection and darkroom UX](docs/releases/0.1.8.md).
 
-[Current 0.1.8 screenshots](demo-screenshots/README.md) show the working-set overview,
+[0.1.8 interface screenshots](demo-screenshots/README.md) show the working-set overview,
 photo-by-photo review, whole-set Contact Sheet grid, comparison and editor. These are browser
 captures of the same source; they do not replace native Windows runtime verification.
 Includes adaptive retouching, clone and heal brushes, full originals and manual subject selection.
@@ -55,25 +58,23 @@ npm run dev
 ```
 
 Open the address printed by Vite, usually **http://127.0.0.1:3000**.
-Both dev and preview servers listen only on `127.0.0.1`.
+The development server listens only on `127.0.0.1`.
 
 ```bash
 npm run typecheck
 npm run test:run
-npm run build
-npm run preview
+npm run build:desktop
 ```
 
-The build is written to `dist/`; preview serves it locally, usually on port 4173.
-GitHub Actions checks types, tests and both frontend builds. A separate Windows
+Studio is a desktop application only; there is no web build or PWA.
+`npm run dev` is only for developing the interface in a browser.
+GitHub Actions checks types, tests and the desktop frontend build. A separate Windows
 workflow builds an artifact labeled `UNSIGNED-DEVELOPMENT-ONLY` and checks that
 client release verification rejects it. Neither deploys the application.
-Automatic Vercel deployments on Git changes are disabled in `vercel.json`.
 
 Culling requires Web Workers, `createImageBitmap` inside a worker and
 `OffscreenCanvas`. Without them, analysis reports an error rather than moving
-heavy processing to the main thread. WebGPU retouching depends on the browser
-and driver; a WASM path also exists. Dev and preview send cross-origin isolation headers.
+heavy processing to the main thread.
 
 Desktop builds also require Rust stable, MSVC C++ tools, the Windows SDK and WebView2.
 See the [desktop guide](docs/desktop.md).
@@ -91,12 +92,12 @@ The installer is written to `src-tauri/target/release/bundle/nsis/`.
 | Area | Current behavior |
 |---|---|
 | Import | JPEG, PNG, WebP; supported RAW extensions use an embedded JPEG preview |
-| Culling | Local model and optical edge/motion blur measurements, batch-adaptive strictness (`Auto` / Conservative / Balanced / Strict), photo-by-photo review with queue filters and EXIF or whole-set Contact Sheet grid, 1:1 originals centered on subject, up to four-frame comparison and K / R / X |
+| Culling | Optical edge/motion blur measurements from pixels without a model, focus-behind-subject check, batch-adaptive strictness (`Auto` / Conservative / Balanced / Strict), automatic selection by criteria weighted from your own decisions, photo-by-photo review or whole-set Contact Sheet grid, 1:1 originals, up to four-frame comparison and K / R / X |
 | Adjustments | Histogram-based auto adjustment, sliders, crop and apply-to-whole-set sync |
-| Local retouching | Clone, heal, smart lasso, adaptive crops, variant comparison and local ONNX models |
+| Local retouching | Fill from the same photo's pixels, clone, heal, smart lasso by colour and edges, variant comparison; no models |
 | Export | JPEG / PNG, quality, size and watermark; one photo or the set |
-| Projects and clients | Local CRM and gallery preview in the application or browser profile |
-| Interface | Czech and English; Windows desktop, PWA configuration for web builds only |
+| Projects and clients | Local CRM and a local preview of a project's selected photos in the application profile; nothing is published |
+| Interface | Czech and English; Windows desktop |
 
 Adjustment previews are lossless PNGs with a maximum long edge of 1600 px.
 Rendering runs in a worker and slider changes reuse the decoded photo;
@@ -146,15 +147,18 @@ scores and series references use fixed positions; extra sharp detail can veto
 rejection and require review. Samples are processed sequentially. This does not
 identify subjects by itself, and important detail can still be missed.
 
-Release **0.1.8 / local-2.0** builds on 0.1.7: it automatically finds salient objects with a
-bundled U²-NetP model, measures up to twelve 128 × 128 px crops at native resolution and
-edge blur in pixels across the frame and object for the chosen output (100% / A4 print / web).
+Engine **local-2.0** works without a model and the same way for JPEGs, phone exports and
+the embedded preview of any brand's RAW; it does not read brand focus metadata. It measures
+edge blur in pixels on a lattice of 128 × 128 px tiles across the frame (12 along the long
+side) for the chosen output (100% / A4 print / web). Object outlines show when focus landed
+behind the main subject: an outline carries the blur of the object in front. Such frames
+go to review, never to rejection.
 It adds batch-adaptive strictness (**Auto / Conservative / Balanced / Strict**), directional
 motion blur and back-focus rejection, optical series ranking, queue filters and EXIF strip in
 photo-by-photo review, 1:1 loupe centered on the subject (`Z`), blur map (`M`), series
 comparison (`C`) and a clean Contact Sheet light-table grid.
-Manual marking is optional. The model does not recognize eyes or decisive moments
-and can miss important detail. The previous 0.1.7 installer introduced the **local-2.0** baseline.
+Manual marking is optional. The automation does not recognize eyes or decisive moments
+and can miss important detail. Release 0.1.8 found objects with a bundled U²-NetP model instead; it has been removed. The previous 0.1.7 installer introduced the **local-2.0** baseline.
 [Release 0.1.8](docs/releases/0.1.8.md) and [0.1.7](docs/releases/0.1.7.md) also include four manual regions,
 verified regional comparison and per-photo intent. **Use selection and open editor**
 confirms removal of rejected photos from the working set and continues to editing.
@@ -178,8 +182,8 @@ region. Up to four regions are supported, including copying their
 positions to compared photos. Original-scale detail contributes to the score;
 uncertain detail requires review. Selected-detail priority permits rejection
 suggestions for strong measured blur. Intentional motion, creative freedom and
-stacking have separate policies described in the guide. The model estimates salient
-regions, not photographic intent or the correctness of the main subject.
+stacking have separate policies described in the guide. The automation estimates the main
+subject from sharpness and outlines, not photographic intent or the correctness of the main subject.
 A redundant copy requires identical decoded JPEG/PNG pixels or a SHA-256 match
 of original RAW bytes; a similar preview is insufficient. Conflicting detail
 measurements at two scales add a review reason, never a sole rejection reason.
@@ -212,8 +216,7 @@ collected instead of computing all of the same comparisons again.
   Original files on disk are not deleted.
 - A run can be stopped; completed measurements remain available.
 
-Preview metrics do not assess eyes, expression, decisive moments, composition or
-focus on a particular subject. The directional indicator does not prove motion blur.
+Preview metrics do not assess eyes, expression or decisive moments. The directional indicator does not prove motion blur.
 The new automatic path was checked on a local set of 251 RAW files and sharp /
 artificially blurred portrait, animal and product controls. This does not establish
 accuracy across genres and cameras; see the 0.1.7 release notes for evidence and limits.
@@ -221,71 +224,69 @@ accuracy across genres and cameras; see the 0.1.7 release notes for evidence and
 RAW analysis measures the embedded JPEG, not sensor data. Camera processing affects
 those measurements. Older automatic results require fresh analysis; manual choices take precedence.
 
+### Automatic selection
+
+The **Automatic selection** panel in culling selects a chosen number of photos. It does
+not decide by one property: it combines 25 criteria from pixels (subject separation and
+sharpness, light, colour, composition, skin area, figures in the scene). The ideas come
+from the photo-assessment literature (Ke et al. 2006, Luo & Tang 2008, Hasler &
+Süsstrunk 2003, Kovač et al. 2003); the implementation is original.
+
+Criterion weights are learned only from that photographer's decisions, separately per
+genre: within one shoot, a picked photo is compared with one passed over (pairwise
+ranking, inspired by Yeh et al. 2010). It can learn from your K/X choices or from an
+older shoot (a folder of originals against the folder of delivered photos, matched by
+file name). Selection takes one photo per series first, a second only afterwards.
+Selected photos show a star and the criteria that decided. It never changes a K/R/X
+verdict and rejects nothing. The profile is stored in the application's local profile:
+weights only, no photos or file names.
+
+The selection is a guide for now. On an archive of 29 shoots (5,556 photos, 779
+delivered), each shoot ranked by a profile learned only from the others, a selection
+twice the delivered size held 283 delivered photos against 260 by chance (AUC 0.53).
+
 ## Local retouching
 
+**Brush retouching** rebuilds the painted area from pixels of the same photo: it searches
+for similar patches of texture at several scales and assembles the fill from them. No
+model runs and nothing is downloaded. It runs in a worker at native resolution; very
+large areas are computed downscaled and receive grain matched to their surroundings.
 **Clone** copies actual texture from a source selected with Alt + click.
 **Heal** transfers fine texture while adapting its color to the destination.
-Both work without a model and retain mask strength and shared history.
-Model-based repair offers optional conservative color matching at smooth mask edges.
+**Match surrounding color** toggles conservative color matching at the mask edge.
 
-Model-based brush retouching and click-based lasso run through ONNX Runtime Web in workers.
-These paths do not send the photo to a cloud model or require an API key.
-
-| Model | Task | Size from configured files |
-|---|---|---|
-| MI-GAN | Fast retouching | about 28 MB |
-| LaMa | Detailed retouching | about 208 MB |
-| SAM 2.1 tiny int8 | Click-based lasso masks | about 62 MB |
-
-**Automatic** chooses MI-GAN for repair regions up to 14,400 pixels in original-image
-dimensions and LaMa for larger regions. Each processed region chooses its own
-model; this does not recognize people.
-The fast model is prepared when retouching opens; other models load as needed.
+**Smart lasso** splits the photo into segments by colour and edges. A click merges the
+segments around it and offers **Part / Object / Whole**; another click adds, Alt + click
+subtracts. The lasso does not recognize objects; it follows colour and outline boundaries.
 
 Distant parts of a mask receive separate crops instead of sharing one downscaled
 region. Nearby parts with overlapping surroundings are merged; processing is
-bounded to 16 regions. A connected object is never split into tiles. **Retouch
-context** offers a balanced crop, a tighter crop for fine detail or a wider view
-of the surrounding scene. **Compare variants before applying** prepares up to
-three distinct crops of the same mask. Only the selected result changes the
-photo, as one history step; Cancel and Escape leave it unchanged. Identical crops
-appear only once.
+bounded to 16 regions. **Retouch context** sets how far the fill may look for
+material: balanced, fine detail from close by, or a wider surrounding.
+**Compare variants before applying** prepares up to three variants of the same mask.
+Only the selected result changes the photo, as one history step; Cancel and Escape
+leave it unchanged. Identical variants appear only once.
 
-The default model input remains 512 × 512. Explicitly selecting **Detailed** enables
-**Higher detail** at up to 1024 × 1024; small crops stay at 512 × 512. This uses
-the same LaMa weights: only input dimension metadata is changed in memory; the
-downloaded model and its cache remain unchanged. Higher resolution needs more
-memory and time and does not guarantee a better result. Automatic and Fast modes
-use 512 × 512.
-
-The crop keeps its aspect ratio; reflected edges fill the remaining model input
-and the result is blended back into the photo. Canvas dimensions remain unchanged,
-but detail in large filled areas is still limited by the model input. Retouch
-working copies use lossless PNG, so repeated strokes do not add JPEG compression.
-JPEG remains available for
-the final export. Working PNGs can take more space than the original JPEG.
-The lasso offers candidate masks; exact outlines and fill quality are not guaranteed.
+Retouch working copies use lossless PNG, so repeated strokes do not add JPEG
+compression. JPEG remains available for the final export. Working PNGs can take more
+space than the original JPEG. Neither the lasso nor the fill guarantees exact outlines
+or fill quality; large areas of a complex scene may need another stroke or cloning.
 Performance depends on the device, browser and execution path.
 
 ## Connections and data
 
 | Feature or resource | Connection / storage |
 |---|---|
-| Culling | Bundled local U²-NetP, no external requests or API key |
-| Development dependencies | `npm ci` and the first Rust build download dependencies; installed users do not need them |
-| Retouching and click-based lasso | Models load from Hugging Face at commit-pinned URLs; cached in the WebView or browser profile |
-| Interface fonts | Google Fonts; web PWA caching rules apply only to web builds, desktop does not use PWA |
-| Lasso by description | Still uses Gemini and sends a downscaled photo, longer side at most 1,536 px |
-| Edit with text | Still sends the photo to Gemini |
+| Culling and automatic selection | Own algorithms in a worker, no model, network or key |
+| Retouching and smart lasso | Own algorithms in a worker, no model, network or key |
+| Interface fonts | Bundled (Inter, Manrope, Geist Mono, OFL-1.1 license); nothing is downloaded |
+| Automatic selection profile | Application's local profile (localStorage); criterion weights per genre only |
 | Projects, clients and current workspace | IndexedDB in the local profile; images, adjustments and history, without cross-device synchronization |
+| Development dependencies | `npm ci` and the first Rust build download dependencies; installed users do not need them |
 
-The two Gemini features belong only to the editor and need your own key.
-Key storage is session-only by default; persistent storage requires confirmation.
-They are not part of culling. Keys must not be committed or embedded in builds.
-
-Caching may allow subsequent model use without internet, but cache availability
-and quota are not guaranteed. PWA configuration alone does not establish full
-offline operation of every feature.
+The desktop content security policy (`src-tauri/tauri.conf.json`) allows connections
+only to the application's own files and its IPC. No API key is needed anywhere; a key
+saved by earlier versions is deleted on start.
 
 The local profile **is not an independent photo backup**. IndexedDB stores image
 copies separately from settings; slider changes do not rewrite image bytes.
@@ -313,7 +314,10 @@ is a separate uninstall option.
   Earlier browser and native Windows executable checks remain documented in [release 0.1.7](docs/releases/0.1.7.md) and [0.1.6](docs/releases/0.1.6.md). Clean Windows installation remains unverified.
 - Synthetic checks and local photo sets do not establish general accuracy across
   genres, cameras and RAW files.
-- Retouching has not been comprehensively verified across all browsers and GPUs.
+- Release 0.1.9 verification (5 December 2026): TypeScript, 211 tests across 28 files, the desktop frontend build
+  and local Windows NSIS packaging ([release 0.1.9](docs/releases/0.1.9.md)). Automatic selection, retouching
+  and the lasso were not exercised in the installed application.
+- Model-free retouching has not been verified on every kind of scene; large complex areas may need manual finishing.
 
 Historical audit and implementation record: [docs/culling-local-audit.md](docs/culling-local-audit.md).
 Older files in `docs/plans/` are proposals, not confirmation of current features.
@@ -322,5 +326,5 @@ Older files in `docs/plans/` are proposals, not confirmation of current features
 
 Bug reports, changes and validation: [CONTRIBUTING.md](CONTRIBUTING.md).
 Maintainer: [CONTRIBUTORS.md](CONTRIBUTORS.md).
-Source code is licensed under [MIT](LICENSE). Dependencies and models have their
-own licenses; model source links are in `utils/inpaintModels.ts` and `utils/segmentModel.ts`.
+Source code is licensed under [MIT](LICENSE). Dependencies have their own licenses;
+the bundled fonts are under the OFL-1.1 license.

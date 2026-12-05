@@ -5,6 +5,10 @@ import App from './App';
 import { LanguageProvider } from './contexts/LanguageContext';
 import { ProjectProvider } from './contexts/ProjectContext';
 import ErrorBoundary from './components/ErrorBoundary';
+// Fonty jsou přibalené v aplikaci (OFL-1.1) — žádné spojení na Google Fonts.
+import '@fontsource-variable/inter/opsz.css';
+import '@fontsource-variable/manrope';
+import '@fontsource-variable/geist-mono';
 import './styles.css';
 
 const rootElement = document.getElementById('root');
