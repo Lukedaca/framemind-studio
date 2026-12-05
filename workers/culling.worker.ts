@@ -1,37 +1,22 @@
 import exifr from 'exifr';
-import type { CullingExif, CullingFocusRegion } from '../types';
-import { PREVIEW_MAX_SIDE, nativeSampleRects, readMetrics, summarizeNativeSamples } from '../utils/cullingMetrics';
+import type { CullingExif } from '../types';
+import { readMetrics } from '../utils/cullingMetrics';
 import { buildCullingResult, computeSimilarityGroups, type PhotoAnalysis } from '../utils/cullingEngine';
 import type { CullingRequest } from '../utils/cullingProtocol';
 import { inspectionRect, type CullingInspection } from '../utils/cullingInspection';
-import { validateFocusRegions } from '../utils/cullingRegions';
-import { CULLING_SUBJECT_MODEL } from '../utils/cullingAutomatic';
-import { automaticRegions } from './cullingSubject';
-import { opticsPlan, summarizeOptics, tileBlur, tileLuma, type MeasuredTile } from '../utils/cullingOptics';
-let automaticWarningShown = false;
+import { analyzePixels, type PixelSource } from '../utils/cullingAnalyze';
 
-/** Blur in source pixels on a bounded lattice. Reads one small tile at a time from the decoded original. */
-function measureOptics(bitmap: ImageBitmap, mask: Uint8Array | null) {
-  const plan = opticsPlan(bitmap.width, bitmap.height, mask);
-  if (!plan.tiles.length) return undefined;
-  const n = plan.tile, measured: MeasuredTile[] = [];
-  // One small canvas for every tile: only n×n pixels are ever read back.
-  const canvas = new OffscreenCanvas(n, n), context = canvas.getContext('2d', { willReadFrequently: true });
-  if (!context) return undefined;
-  context.imageSmoothingEnabled = true; context.imageSmoothingQuality = 'high';
-  for (const tile of plan.tiles) {
-    const blur = tileBlur(level => {
-      const side = n * level;
-      if (side > bitmap.width || side > bitmap.height) return null;
-      // A coarser level widens the footprint around the same centre; the canvas averages it down.
-      const x = Math.max(0, Math.min(bitmap.width - side, Math.round(tile.x + n / 2 - side / 2)));
-      const y = Math.max(0, Math.min(bitmap.height - side, Math.round(tile.y + n / 2 - side / 2)));
-      context.drawImage(bitmap, x, y, side, side, 0, 0, n, n);
-      return tileLuma(context.getImageData(0, 0, n, n).data, n);
-    }, n);
-    if (blur) measured.push({ ...tile, ...blur });
-  }
-  return summarizeOptics(measured, bitmap.width, bitmap.height, n, plan.tiles.length);
+/** Reads scaled rectangles of the decoded original through one reusable canvas; never a full-size pixel buffer. */
+function bitmapSource(bitmap: ImageBitmap): PixelSource {
+  const canvas = new OffscreenCanvas(1, 1), context = canvas.getContext('2d', { willReadFrequently: true });
+  if (!context) throw new Error('Culling canvas unavailable');
+  return { width: bitmap.width, height: bitmap.height, read(x, y, width, height, outWidth, outHeight) {
+    if (canvas.width !== outWidth || canvas.height !== outHeight) { canvas.width = outWidth; canvas.height = outHeight; }
+    context.imageSmoothingEnabled = true; context.imageSmoothingQuality = 'high';
+    context.clearRect(0, 0, outWidth, outHeight);
+    context.drawImage(bitmap, x, y, width, height, 0, 0, outWidth, outHeight);
+    return context.getImageData(0, 0, outWidth, outHeight).data;
+  } };
 }
 
 async function readExif(file: File): Promise<CullingExif | undefined> {
@@ -57,58 +42,12 @@ async function analyze(request: Extract<CullingRequest, { kind: 'analyze' }>): P
   }
   const bitmap = await createImageBitmap(request.file);
   try {
-    const scale = Math.min(1, PREVIEW_MAX_SIDE / Math.max(bitmap.width, bitmap.height));
-    const width = Math.max(1, Math.round(bitmap.width * scale)), height = Math.max(1, Math.round(bitmap.height * scale));
-    const canvas = new OffscreenCanvas(width, height);
-    const context = canvas.getContext('2d', { willReadFrequently: true });
-    if (!context) throw new Error('Culling canvas unavailable');
-    context.imageSmoothingEnabled = true; context.imageSmoothingQuality = 'high';
-    context.drawImage(bitmap, 0, 0, width, height);
-    const preview = context.getImageData(0, 0, width, height);
-    const metrics = readMetrics(preview.data, width, height);
-    if (Math.max(bitmap.width, bitmap.height) > PREVIEW_MAX_SIDE) {
-      const samples = nativeSampleRects(bitmap.width, bitmap.height, preview).map(rect => {
-        // Reuse the canvas and original bitmap; no full-resolution pixel buffer.
-        canvas.width = rect.width; canvas.height = rect.height;
-        context.drawImage(bitmap, rect.x, rect.y, rect.width, rect.height, 0, 0, rect.width, rect.height);
-        return readMetrics(context.getImageData(0, 0, rect.width, rect.height).data, rect.width, rect.height, false, false);
-      });
-      metrics.native = summarizeNativeSamples(samples, bitmap.width, bitmap.height, nativeSampleRects(bitmap.width, bitmap.height).length);
-    }
     const regions = request.focusRegions ?? (request.focusRegion ? [request.focusRegion] : []);
-    validateFocusRegions(regions);
-    const measureRegion = (region: CullingFocusRegion, withSignature: boolean) => {
-      const w = Math.max(1, Math.min(384, bitmap.width, Math.round(region.width * bitmap.width)));
-      const h = Math.max(1, Math.min(384, bitmap.height, Math.round(region.height * bitmap.height)));
-      const x = Math.max(0, Math.min(bitmap.width - w, Math.round(region.x * bitmap.width)));
-      const y = Math.max(0, Math.min(bitmap.height - h, Math.round(region.y * bitmap.height)));
-      canvas.width = w; canvas.height = h;
-      context.drawImage(bitmap, x, y, w, h, 0, 0, w, h);
-      const focus = readMetrics(context.getImageData(0, 0, w, h).data, w, h, withSignature);
-      return { metrics: focus, measurement: { region: { x: x / bitmap.width, y: y / bitmap.height, width: w / bitmap.width, height: h / bitmap.height },
-        technical: focus.technical!, sharpnessScore: focus.sharpnessScore, signature: focus.signature,
-        sourceWidth: bitmap.width, sourceHeight: bitmap.height } };
-    };
-    metrics.focusRegions = regions.map(region => measureRegion(region, true).measurement);
-    const first = metrics.focusRegions[0];
-    metrics.focus = first ? { region: first.region, technical: first.technical, sharpnessScore: first.sharpnessScore } : undefined;
-    let mask: Uint8Array | null = null;
-    if (!regions.length && request.automatic !== false) {
-      try {
-        const plan = await automaticRegions(bitmap), measured = plan.regions.map(region => measureRegion(region, false));
-        mask = plan.mask;
-        metrics.automatic = { model: CULLING_SUBJECT_MODEL, status: measured.length ? 'measured' : 'no-region', coverage: plan.coverage,
-          samples: measured.map(m => m.measurement), summary: measured.length ? { ...summarizeNativeSamples(measured.map(m => m.metrics), bitmap.width, bitmap.height), sampleSize: 128 } : undefined };
-      } catch (error) {
-        if (!automaticWarningShown) { console.warn('[Culling] Local object check unavailable:', error instanceof Error ? error.message : String(error)); automaticWarningShown = true; }
-        // A failed local model is visible review evidence, never a silent quality approval.
-        metrics.automatic = { model: CULLING_SUBJECT_MODEL, status: 'unavailable', coverage: 0, samples: [] };
-      }
-    }
-    // Missing optics only removes this evidence; the existing measurements still decide.
-    try { metrics.optics = measureOptics(bitmap, mask); }
-    catch (error) { console.warn('[Culling] Optical blur measurement failed:', error instanceof Error ? error.message : String(error)); }
-    return { metrics, focusRegion: metrics.focus?.region, focusRegions: metrics.focusRegions.map(f => f.region),
+    const metrics = analyzePixels(bitmapSource(bitmap), {
+      focusRegions: regions,
+      onWarning: message => console.warn('[Culling]', message),
+    });
+    return { metrics, focusRegion: metrics.focus?.region, focusRegions: metrics.focusRegions?.map(f => f.region),
       aspectRatio: bitmap.width / bitmap.height, source: request.source, exif: await readExif(request.metadataFile) };
   } finally { bitmap.close(); }
 }

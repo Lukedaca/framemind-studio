@@ -59,6 +59,10 @@ export interface CullingTechnicalMetrics {
   p5: number;
   p95: number;
   p99: number;
+  /** Share of pixels at luma ≥ 48: a small lit object (the Moon, a stage light) in an otherwise black frame. */
+  lightShare?: number;
+  /** Share of pixels at luma ≤ 207: a small dark object (a bird) in an otherwise blown-out frame. */
+  darkShare?: number;
   standardDeviation: number;
   entropy: number; // bits
   dynamicRange: number; // p95 - p5, luminance units
@@ -151,10 +155,25 @@ export interface CullingOptics {
   focus?: { x: number; y: number; subject: number }; // centre of the sharpest tile
 }
 
+/** Obrysy předmětů: neostrost hrany = neostrost toho, co je vepředu (utils/cullingDepth). */
+export interface CullingDepth {
+  version: 1;
+  /** Změřené obrysy (jednoduchý skok jasu). */
+  edges: number;
+  /** Měkká hrana s ostrou strukturou vedle: ostré je za ní. */
+  softFront: number;
+  /** Ostrá hrana s měkkou strukturou vedle: ostrý předmět vepředu. */
+  sharpFront: number;
+  sharpEdges: number;
+  softEdges: number;
+}
+
 export interface CullingMetrics {
   optics?: CullingOptics;
+  depth?: CullingDepth;
   automatic?: {
-    model: 'u2netp-309c8469';
+    /** 'pixels' = hlavní objekt nalezený z pixelů; 'u2netp-…' jen ve starých uložených projektech. */
+    model: 'pixels' | 'u2netp-309c8469';
     status: 'measured' | 'no-region' | 'unavailable';
     coverage: number;
     samples: CullingFocusMeasurement[];

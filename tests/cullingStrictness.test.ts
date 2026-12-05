@@ -200,12 +200,26 @@ describe('local culling strictness and real-world blur rejection', () => {
     const ruinedBlowout: CullingMetrics = {
       ...base,
       highlightClipping: 0.9,
-      technical: { ...base.technical!, p5: 225, redClip: 0.9, greenClip: 0.9, blueClip: 0.9 },
+      technical: { ...base.technical!, p5: 225, darkShare: 0, redClip: 0.9, greenClip: 0.9, blueClip: 0.9 },
       optics: makeOptics(2.6, 2.8),
     };
     const balanced = evaluate(ruinedBlowout, 'balanced');
     expect(balanced.decision).toBe('reject');
     expect(balanced.reasons).toContain('cull_reason_severe_exposure');
+    // A bird against a burnt-out sky is a photo, not a ruined exposure.
+    const bird = evaluate({ ...ruinedBlowout, technical: { ...ruinedBlowout.technical!, darkShare: 0.002 } }, 'balanced');
+    expect(bird.reasons).not.toContain('cull_reason_severe_exposure');
+  });
+
+  it('keeps a small lit object on a black frame (the Moon) and still rejects an empty black frame', () => {
+    const base = baseScene();
+    const black: CullingMetrics = {
+      ...base, shadowClipping: 0.97, highlightClipping: 0,
+      technical: { ...base.technical!, p5: 1, p95: 5, p99: 6, lightShare: 0 }, optics: makeOptics(2.6, 2.8),
+    };
+    expect(evaluate(black, 'balanced').reasons).toContain('cull_reason_severe_exposure');
+    const moon = evaluate({ ...black, technical: { ...black.technical!, lightShare: 0.001 } }, 'balanced');
+    expect(moon.reasons).not.toContain('cull_reason_severe_exposure');
   });
 });
 
