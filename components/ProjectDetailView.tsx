@@ -122,7 +122,7 @@ const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
             >
               {t.crm_upload_to_project}
             </button>
-            {project.gallery.published && (
+            {project.gallery.selectedFileIds.length > 0 && (
               <button
                 onClick={onOpenGalleryPreview}
                 className="px-4 py-2 rounded-xl text-xs font-semibold border border-accent/40 text-accent"
