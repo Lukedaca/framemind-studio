@@ -9,10 +9,9 @@ interface ClientDetailViewProps {
   onToggleSidebar: () => void;
   clientId: string;
   onOpenProject: (id: string) => void;
-  onOpenApiKeyModal?: () => void;
 }
 
-const ClientDetailView: React.FC<ClientDetailViewProps> = ({ title, onToggleSidebar, clientId, onOpenProject, onOpenApiKeyModal }) => {
+const ClientDetailView: React.FC<ClientDetailViewProps> = ({ title, onToggleSidebar, clientId, onOpenProject }) => {
   const { t } = useTranslation();
   const { clients, projects } = useProject();
   const client = clients.find((item) => item.id === clientId);

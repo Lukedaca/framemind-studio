@@ -329,7 +329,6 @@ const translations = {
     raw_saved: "Uloženo",
     raw_errors: "chyb",
 
-    msg_api_missing: "Nastala chyba v komunikaci s AI.",
     msg_success: "Akce dokončena.",
     msg_error: "Došlo k chybě.",
     notify_upload_success: "souborů nahráno.",
@@ -360,19 +359,6 @@ const translations = {
     dash_plan_renewed: "Plán obnoven",
     dash_topup: "Doplnit",
 
-    // API Key Modal
-    apikey_title: "API klíč",
-    apikey_desc: "Zadejte API klíč pro Google Gemini. Uloží se pouze lokálně v prohlížeči.",
-    apikey_label: "API klíč",
-    apikey_stored: "Uložený klíč",
-    apikey_update: "Aktualizovat klíč",
-    apikey_save: "Uložit klíč",
-    apikey_delete: "Smazat klíč",
-    apikey_session_only: "Uložit klíč jen po dobu relace prohlížeče (doporučeno)",
-    apikey_privacy: "Váš API klíč zůstává pouze v tomto prohlížeči. Nikdy ho neodesíláme na server ani na GitHub. Úložiště prohlížeče ale není ekvivalent serverového zabezpečení.",
-    apikey_session_note: "Klíč je v tomto režimu uložen pouze po dobu relace prohlížeče. Pro veřejný SaaS provoz bude později použit serverový proxy endpoint.",
-    apikey_persist_confirm: "Uložit klíč trvale do localStorage tohoto prohlížeče? Klíč přežije zavření prohlížeče a může ho přečíst kdokoli s přístupem k tomuto zařízení. Pokračovat?",
-    apikey_billing: "Informace o účtování",
 
     // Editor extras
     editor_removing_bg: "Odstraňuji pozadí...",
@@ -431,7 +417,6 @@ const translations = {
     error_reload: "Obnovit stránku",
 
     // Home extras
-    home_powered_by: "Pohání Gemini 2.5 Pro",
 
     // AI Command Center
     aicc_title: "AI Řídicí centrum",
@@ -782,7 +767,6 @@ const translations = {
     nav_overview: "Přehled",
     nav_step_done: "hotovo",
     nav_studio_section: "Studio",
-    nav_gemini_key: "Gemini API klíč (volitelný)",
     nav_local_note: "Výběr, retuš i úpravy běží lokálně",
     upload_empty_file: "soubor je prázdný (0 bajtů) — je stažený offline?",
     dash_title_1: "Vyber Uprav",
@@ -791,7 +775,7 @@ const translations = {
     dash_import: "Importovat fotky",
     dash_continue: "Pokračovat",
     dash_workflow: "Postup",
-    dash_local_badge: "Lokálně · Gemini jen volitelně",
+    dash_local_badge: "Čistě lokálně · bez internetu",
     dash_step_import: "JPEG, PNG, WebP i RAW (vložený náhled).",
     dash_step_culling: "Lokální výběr snímků s optickým měřením ostrosti.",
     dash_step_edit: "Automatika z histogramu a posuvníky světla, barev a detailu.",
@@ -851,12 +835,6 @@ const translations = {
     lasso_finding: "Hledám objekt…",
     lasso_first_download: "Model lasa ({size}) se stáhne při prvním použití a uloží do prohlížeče.",
     lasso_error: "Laso se nepodařilo spustit",
-    lasso_text_title: "Najít podle popisu · Gemini",
-    lasso_text_placeholder: "např. všechna tetování",
-    lasso_text_find: "Najít",
-    lasso_text_privacy: "Zmenšená fotka se pošle do Google Gemini (servery v USA) a potřebuje váš API klíč. Výběr i retuš pak běží lokálně.",
-    lasso_text_none: "Nic takového jsem na fotce nenašel",
-    lasso_text_found: "Nalezeno",
     retouch_brush_size: "Velikost",
     retouch_brush_hardness: "Tvrdost okraje",
     retouch_strength: "Síla",
@@ -900,10 +878,6 @@ const translations = {
     retouch_undo: "Vrátit poslední krok",
     retouch_history_entry: "Retuš štětcem",
     retouch_privacy: "Fotka neopouští váš počítač — model běží v prohlížeči.",
-    retouch_text_title: "Úprava textem · Gemini",
-    retouch_text_desc: "Popište změnu slovy. Posílá fotku do Google Gemini a potřebuje váš API klíč.",
-    retouch_text_running: "Gemini upravuje fotku…",
-    retouch_done: "Hotovo",
     export_lead: "Úpravy se použijí při exportu v plném rozlišení. Originál zůstává nedotčený.",
     export_on: "zapnuto",
     export_all_note: "Každá fotka se uloží se svými vlastními úpravami i retuší.",
@@ -1237,7 +1211,6 @@ const translations = {
     raw_saved: "Saved",
     raw_errors: "errors",
 
-    msg_api_missing: "Communication error with AI service.",
     msg_success: "Success.",
     msg_error: "Error.",
     notify_upload_success: "files uploaded.",
@@ -1268,19 +1241,6 @@ const translations = {
     dash_plan_renewed: "Plan renewed",
     dash_topup: "Top Up",
 
-    // API Key Modal
-    apikey_title: "API Key",
-    apikey_desc: "Enter your Google Gemini API key. It is stored locally in your browser only.",
-    apikey_label: "API Key",
-    apikey_stored: "Stored key",
-    apikey_update: "Update Key",
-    apikey_save: "Save Key",
-    apikey_delete: "Delete Key",
-    apikey_session_only: "Store key for this browser session only (recommended)",
-    apikey_privacy: "Your API key stays in this browser only. We never send it to any server or GitHub. Browser storage is not equivalent to server-side security, though.",
-    apikey_session_note: "In this mode, the key is stored only for the current browser session. A server-side proxy will be required for public SaaS operation.",
-    apikey_persist_confirm: "Store the key permanently in this browser's localStorage? The key will survive closing the browser and can be read by anyone with access to this device. Continue?",
-    apikey_billing: "Billing information",
 
     // Editor extras
     editor_removing_bg: "Removing background...",
@@ -1339,7 +1299,6 @@ const translations = {
     error_reload: "Reload page",
 
     // Home extras
-    home_powered_by: "Powered by Gemini 2.5 Pro",
 
     // AI Command Center
     aicc_title: "AI Command Center",
@@ -1690,7 +1649,6 @@ const translations = {
     nav_overview: "Overview",
     nav_step_done: "done",
     nav_studio_section: "Studio",
-    nav_gemini_key: "Gemini API key (optional)",
     nav_local_note: "Retouching and edits run on your computer",
     upload_empty_file: "file is empty (0 bytes) — is it available offline?",
     dash_title_1: "Select Edit",
@@ -1699,7 +1657,7 @@ const translations = {
     dash_import: "Import photos",
     dash_continue: "Continue",
     dash_workflow: "Workflow",
-    dash_local_badge: "Local · Gemini optional",
+    dash_local_badge: "Fully local · no internet",
     dash_step_import: "JPEG, PNG, WebP and RAW (embedded preview).",
     dash_step_culling: "Local photo selection with technical detail analysis.",
     dash_step_edit: "Histogram-based auto plus light, colour and detail sliders.",
@@ -1759,12 +1717,6 @@ const translations = {
     lasso_finding: "Finding the object…",
     lasso_first_download: "The lasso model ({size}) downloads on first use and is stored in the browser.",
     lasso_error: "Smart lasso could not start",
-    lasso_text_title: "Find by description · Gemini",
-    lasso_text_placeholder: "e.g. all tattoos",
-    lasso_text_find: "Find",
-    lasso_text_privacy: "A downscaled photo is sent to Google Gemini (US servers) and needs your API key. Selection and retouching then run locally.",
-    lasso_text_none: "Nothing like that found in the photo",
-    lasso_text_found: "Found",
     retouch_brush_size: "Size",
     retouch_brush_hardness: "Edge hardness",
     retouch_strength: "Strength",
@@ -1808,10 +1760,6 @@ const translations = {
     retouch_undo: "Undo last step",
     retouch_history_entry: "Brush retouch",
     retouch_privacy: "Your photo never leaves your computer — the model runs in the browser.",
-    retouch_text_title: "Edit with text · Gemini",
-    retouch_text_desc: "Describe the change in words. Sends the photo to Google Gemini and needs your API key.",
-    retouch_text_running: "Gemini is editing…",
-    retouch_done: "Done",
     export_lead: "Edits are applied at full resolution on export. The original stays untouched.",
     export_on: "on",
     export_all_note: "Every photo is saved with its own edits and retouching.",

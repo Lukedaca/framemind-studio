@@ -12,7 +12,6 @@ interface ProjectsViewProps {
   onToggleSidebar: () => void;
   onOpenProject: (id: string) => void;
   onStartUploadForProject: (id: string) => void;
-  onOpenApiKeyModal?: () => void;
 }
 
 const statusFilters = [
@@ -23,7 +22,7 @@ const statusFilters = [
   { id: 'delivered', labelKey: 'status_delivered' },
 ] as const;
 
-const ProjectsView: React.FC<ProjectsViewProps> = ({ title, onToggleSidebar, onOpenProject, onStartUploadForProject, onOpenApiKeyModal }) => {
+const ProjectsView: React.FC<ProjectsViewProps> = ({ title, onToggleSidebar, onOpenProject, onStartUploadForProject }) => {
   const { t } = useTranslation();
   const { projects, clients, addProject, addClient } = useProject();
   const [filter, setFilter] = useState<'all' | ProjectStatus>('all');

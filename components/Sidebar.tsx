@@ -9,7 +9,6 @@ interface SidebarProps {
   isOpen: boolean;
   onClose: () => void;
   onNavigate: (payload: { view: View; action?: string }) => void;
-  onOpenApiKeyModal: () => void;
   currentView: View;
   activeAction: EditorAction;
   fileCount: number;
@@ -29,7 +28,7 @@ interface Item {
   done?: boolean;
 }
 
-const Sidebar = ({ isOpen, onClose, onNavigate, onOpenApiKeyModal, currentView, activeAction, fileCount, culledCount, hasWorkspace, onClearWorkspace, clearPending }: SidebarProps) => {
+const Sidebar = ({ isOpen, onClose, onNavigate, currentView, activeAction, fileCount, culledCount, hasWorkspace, onClearWorkspace, clearPending }: SidebarProps) => {
   const { t, language, setLanguage } = useTranslation();
   const { storageStatus, retryStorage } = useProject();
   const ic = 'h-[18px] w-[18px]';
@@ -148,12 +147,6 @@ const Sidebar = ({ isOpen, onClose, onNavigate, onOpenApiKeyModal, currentView, 
               <button className={language === 'cs' ? 'is-active' : ''} onClick={() => setLanguage('cs')}>CZ</button>
               <button className={language === 'en' ? 'is-active' : ''} onClick={() => setLanguage('en')}>EN</button>
             </div>
-            {currentView !== 'culling' && <button onClick={onOpenApiKeyModal} className="fm-icon-btn h-[38px] w-[38px] border border-hairline" title={t.nav_gemini_key} aria-label={t.nav_gemini_key}>
-              <svg viewBox="0 0 20 20" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden>
-                <circle cx="7" cy="12.5" r="3.5" />
-                <path d="m9.5 10 7-7M14 5.5l2 2M12 7.5l1.5 1.5" strokeLinecap="round" />
-              </svg>
-            </button>}
           </div>
           <p className="flex items-center gap-2 px-1 text-[12px] leading-snug text-ink-400">
             <span className="h-1.5 w-1.5 flex-shrink-0 rounded-full bg-fm-green shadow-[0_0_8px_#1fc06b]" />

@@ -9,10 +9,9 @@ interface ClientsViewProps {
   title: string;
   onToggleSidebar: () => void;
   onOpenClient: (id: string) => void;
-  onOpenApiKeyModal?: () => void;
 }
 
-const ClientsView: React.FC<ClientsViewProps> = ({ title, onToggleSidebar, onOpenClient, onOpenApiKeyModal }) => {
+const ClientsView: React.FC<ClientsViewProps> = ({ title, onToggleSidebar, onOpenClient }) => {
   const { t } = useTranslation();
   const { clients, projects, addClient } = useProject();
   const [isClientModalOpen, setIsClientModalOpen] = useState(false);

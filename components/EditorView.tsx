@@ -7,11 +7,9 @@ import RetouchVariants, { type RetouchVariant } from './editor/RetouchVariants';
 import ExportPanel, { type ExportOptions } from './editor/ExportPanel';
 import { Segmented } from './editor/ui';
 import type { UploadedFile, EditorAction, History, ManualEdits, View } from '../types';
-import * as geminiService from '../services/geminiService';
-import { describeAiError } from '../services/aiErrors';
 import { encodeCanvas, inpaintRegion, inpaintVariantKey, prepareInpaintMask, outputType, preloadInpaintModel, readyInpaintBackend, type InpaintChoice, type InpaintPatch } from '../services/localInpaint';
 import type { InpaintContext } from '../utils/inpaintMath';
-import { encodeForSegment, loadSegmentModel, renderSegmentMask, segmentAt, segmentBoxes, type SegmentCandidate } from '../services/localSegment';
+import { encodeForSegment, loadSegmentModel, renderSegmentMask, segmentAt, type SegmentCandidate } from '../services/localSegment';
 import { SEGMENT_TOTAL_BYTES } from '../utils/segmentModel';
 import type { LassoStatus } from './editor/RetouchPanel';
 
@@ -50,7 +48,6 @@ interface EditorViewProps {
   onUndo: () => void;
   onRedo: () => void;
   onNavigate: (payload: { view: View; action?: string }) => void;
-  onOpenApiKeyModal: () => void;
   onToggleSidebar: () => void;
 }
 
@@ -110,8 +107,8 @@ const loadBrush = () => {
 };
 
 const EditorView: React.FC<EditorViewProps> = (props) => {
-  const { files, activeFileId, onSetFiles, onSetActiveFileId, activeAction, addNotification, history, onUndo, onRedo, onOpenApiKeyModal } = props;
-  const { t, language } = useTranslation();
+  const { files, activeFileId, onSetFiles, onSetActiveFileId, activeAction, addNotification, history, onUndo, onRedo } = props;
+  const { t } = useTranslation();
   const { storageStatus, retryStorage } = useProject();
 
   const [mode, setMode] = useState<Mode>(() => modeFromAction(activeAction));
@@ -184,8 +181,6 @@ const EditorView: React.FC<EditorViewProps> = (props) => {
   const segmentLoadedRef = useRef(false);
   const encodedKeyRef = useRef<string | null>(null);
   const encodingRef = useRef<{ key: string; promise: Promise<string | null> } | null>(null);
-  const [promptHistory, setPromptHistory] = useState<string[]>([]);
-  const [batchProgress, setBatchProgress] = useState<{ current: number; total: number } | null>(null);
 
   const viewportRef = useRef<CanvasViewportHandle>(null);
   const filesRef = useRef(files);
@@ -583,79 +578,11 @@ const EditorView: React.FC<EditorViewProps> = (props) => {
     setLassoObjects([]);
   };
 
-  // Výběr textem: Gemini najde obdélníky, masky z nich udělá lokální SAM.
-  const findByText = async (query: string) => {
-    if (!query.trim() || lassoBusyRef.current || retouchBusy) return;
-    lassoBusyRef.current = true;
-    setLassoBusy(true);
-    try {
-      const key = await ensureEncoded();
-      const vp = viewportRef.current;
-      const source = vp?.getSourceCanvas();
-      const size = vp?.getImageSize();
-      if (!key || !source || !size) return;
-      // Gemini stačí zmenšená fotka (delší strana 1536 px); obdélníky se přepočítají.
-      const scale = Math.min(1, 1536 / Math.max(size.width, size.height));
-      const small = document.createElement('canvas');
-      small.width = Math.round(size.width * scale);
-      small.height = Math.round(size.height * scale);
-      small.getContext('2d')!.drawImage(source, 0, 0, small.width, small.height);
-      const found = await geminiService.locateObjects(small.toDataURL('image/jpeg', 0.9), small.width, small.height, query);
-      if (!found.length) {
-        addNotification(t.lasso_text_none, 'info');
-        return;
-      }
-      const boxes = found.map(({ box }) => ({ x0: box.x0 / scale, y0: box.y0 / scale, x1: box.x1 / scale, y1: box.y1 / scale }));
-      const objects = await segmentBoxes(key, boxes, size.width, size.height);
-      setLassoObjects((prev) => [...prev, ...objects.map((o) => ({ candidates: o.candidates, level: o.best, subtract: false }))]);
-      addNotification(`${t.lasso_text_found}: ${found.length}`, 'info');
-    } catch (e) {
-      const { code, message } = describeAiError(e, language);
-      if (code === 'API_KEY_MISSING') onOpenApiKeyModal();
-      else if (/SEGMENT_/.test(String((e as Error)?.message))) lassoError(e);
-      else addNotification(message, 'error');
-    } finally {
-      lassoBusyRef.current = false;
-      setLassoBusy(false);
-    }
-  };
-
   const changeRetouchTool = (tool: Exclude<RetouchTool, 'none'>) => {
     // Výběr z lasa zůstane v masce — štětcem se dá doladit a puštěním tahu odstranit.
     setLassoObjects([]);
     if (tool === 'clone' || tool === 'heal') viewportRef.current?.clearMask();
     setRetouchTool(tool);
-  };
-
-  // Úprava textem přes Gemini — volitelná, potřebuje vlastní API klíč.
-  const runPromptRetouch = async (prompt: string, batch: boolean) => {
-    if (!activeFile || retouchBusy) return;
-    const targets = batch ? files : [activeFile];
-    setRetouching(true);
-    let ok = 0;
-    for (let i = 0; i < targets.length; i++) {
-      const target = targets[i];
-      if (targets.length > 1) setBatchProgress({ current: i + 1, total: targets.length });
-      setBusyLabel(t.retouch_text_running);
-      try {
-        const result = await geminiService.retouchWithPrompt(target.file, prompt);
-        const url = URL.createObjectURL(result.file);
-        onSetFiles((prev) => prev.map((f) => (f.id === target.id ? { ...f, file: result.file, previewUrl: url } : f)), `${t.retouch_text_title}: ${prompt}`);
-        ok++;
-      } catch (e) {
-        const { code, message } = describeAiError(e, language);
-        if (code === 'API_KEY_MISSING') {
-          onOpenApiKeyModal();
-          break;
-        }
-        addNotification(message, 'error');
-      }
-    }
-    setPromptHistory((prev) => [prompt, ...prev.filter((p) => p !== prompt)].slice(0, 10));
-    if (ok > 0) addNotification(`${t.retouch_done} (${ok}/${targets.length})`, 'info');
-    setBatchProgress(null);
-    setBusyLabel(null);
-    setRetouching(false);
   };
 
   // --- Automatická úprava (lokálně, z histogramu) ---
@@ -956,10 +883,6 @@ const EditorView: React.FC<EditorViewProps> = (props) => {
               lastRunMs={lastRunMs}
               canUndo={history.past.length > 0 && !savingRetouch}
               onUndo={undo}
-              onPromptSubmit={runPromptRetouch}
-              promptHistory={promptHistory}
-              fileCount={files.length}
-              batchProgress={batchProgress}
               tool={retouchTool}
               onToolChange={changeRetouchTool}
               lasso={{
@@ -971,7 +894,6 @@ const EditorView: React.FC<EditorViewProps> = (props) => {
                 onLevelChange: changeLassoLevel,
                 onRemove: removeLassoSelection,
                 onClear: () => setLassoObjects([]),
-                onFindByText: findByText,
               }}
             />
             </fieldset>

@@ -12,11 +12,9 @@ const ClientDetailView = lazy(() => import('./components/ClientDetailView'));
 const GalleryPreviewView = lazy(() => import('./components/GalleryPreviewView'));
 
 import Sidebar from './components/Sidebar';
-import ApiKeyModal from './components/ApiKeyModal';
 
 import type { UploadedFile, View, EditorAction, Project } from './types';
 import { createHistory, historyReducer } from './utils/editorHistory';
-import { initApiKeyStorage } from './utils/apiKey';
 import { normalizeImageFile } from './utils/imageProcessor';
 import { getRawOriginal } from './utils/rawProvenance';
 import { confirmAction } from './utils/confirmAction';
@@ -48,7 +46,6 @@ function App() {
   const [activeAction, setActiveAction] = useState<EditorAction>(null);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [notifications, setNotifications] = useState<Notification[]>([]);
-  const [showApiKeyModal, setShowApiKeyModal] = useState(false);
   const [currentClientId, setCurrentClientId] = useState<string | null>(null);
   const [galleryProjectId, setGalleryProjectId] = useState<string | null>(null);
   const filesRef = useRef(files);
@@ -97,7 +94,10 @@ function App() {
   }, [setCurrentProject]);
 
   useEffect(() => {
-    initApiKeyStorage();
+    // Studio je čistě lokální — Gemini klíč uložený staršími verzemi se smaže.
+    for (const key of ['fotograf_user_api_key_v1', 'fotograf_api_key_storage_mode_v1', 'fotograf_api_key_session_only_v1']) {
+      try { localStorage.removeItem(key); sessionStorage.removeItem(key); } catch { /* úložiště nemusí být dostupné */ }
+    }
     document.documentElement.classList.add('dark');
   }, []);
 
@@ -293,7 +293,6 @@ function App() {
   }, [addNotification, prepareUploadedFiles, setCurrentProject, setFiles, syncFilesToCurrentProject, t.notify_upload_success]);
 
   const toggleSidebar = () => setIsSidebarOpen((prev) => !prev);
-  const openApiKey = () => setShowApiKeyModal(true);
 
   const renderView = () => {
     switch (view) {
@@ -322,7 +321,6 @@ function App() {
             onUndo={() => dispatchHistory({ type: 'UNDO' })}
             onRedo={() => dispatchHistory({ type: 'REDO' })}
             onNavigate={handleNavigate}
-            onOpenApiKeyModal={openApiKey}
             onToggleSidebar={toggleSidebar}
           />
         );
@@ -410,7 +408,6 @@ function App() {
         isOpen={isSidebarOpen}
         onClose={() => setIsSidebarOpen(false)}
         onNavigate={handleNavigate}
-        onOpenApiKeyModal={openApiKey}
         currentView={view}
         activeAction={activeAction}
         fileCount={files.length}
@@ -422,8 +419,6 @@ function App() {
       <main className="flex min-w-0 flex-1 flex-col lg:pl-72">
         <Suspense fallback={<Loading />}>{renderView()}</Suspense>
       </main>
-
-      <ApiKeyModal isOpen={showApiKeyModal} onClose={() => setShowApiKeyModal(false)} />
 
       <div className="pointer-events-none fixed right-4 top-[84px] z-[250] w-[calc(100%-2rem)] max-w-sm space-y-2" aria-live="polite">
         {notifications.map((n) => (

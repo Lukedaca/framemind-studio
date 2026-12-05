@@ -14,7 +14,6 @@ interface ProjectDetailViewProps {
   onStartUpload: () => void;
   onOpenEditor: (fileId: string) => void;
   onOpenGalleryPreview: () => void;
-  onOpenApiKeyModal?: () => void;
 }
 
 const tabs = ['info', 'photos', 'gallery', 'activity'] as const;
@@ -26,7 +25,6 @@ const ProjectDetailView: React.FC<ProjectDetailViewProps> = ({
   onStartUpload,
   onOpenEditor,
   onOpenGalleryPreview,
-  onOpenApiKeyModal,
 }) => {
   const { t } = useTranslation();
   const { clients, projects, updateProject } = useProject();
