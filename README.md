@@ -14,8 +14,7 @@ Autorem a správcem je [Lukáš Drštička (Lukedaca)](https://github.com/Lukeda
 ani API klíče. Culling, automatický výběr, retuš i laso počítají vlastní algoritmy
 z pixelů fotografie; písma jsou přibalená. Aplikace se nepřipojuje k internetu,
 bezpečnostní politika (CSP) povoluje jen vlastní soubory aplikace.
-Platí pro současný zdrojový kód; zveřejněný instalátor 0.1.8 je starší verze,
-která ještě obsahovala modely a dvě cloudové funkce editoru.
+Platí od vydání 0.1.9; starší instalátory ještě obsahovaly modely a dvě cloudové funkce editoru.
 Podrobnosti: [Připojení a data](#připojení-a-data).
 
 ## Instalace do Windows
@@ -24,13 +23,13 @@ Desktopová verze používá **Tauri 2, Rust a Microsoft WebView2**. Rozhraní v
 je zabalené v samostatném okně aplikace. Instalovaná aplikace nepotřebuje spouštět
 Vite, terminál ani externí prohlížeč.
 
-**Klientské vydání zatím není dostupné.** Balíček 0.1.8 v
-[GitHub Releases](https://github.com/Lukedaca/framemind-studio/releases/tag/v0.1.8) je nepodepsaný
+**Klientské vydání zatím není dostupné.** Balíček 0.1.9 v
+[GitHub Releases](https://github.com/Lukedaca/framemind-studio/releases/tag/v0.1.9) je nepodepsaný
 vývojový náhled. Nedoporučujeme jej distribuovat klientům. Windows může zobrazit
 SmartScreen nebo instalaci zablokovat; vypínání ochrany není součástí instalačního postupu.
 
 Uživatel nepotřebuje Git, Node.js ani Rust. Instalátor obsahuje offline instalační
-program WebView2 pro počítače, kde runtime chybí; proto má přibližně 318 MB.
+program WebView2 pro počítače, kde runtime chybí; proto má přibližně 302 MB.
 Instalace je pro současného uživatele; aplikace má zástupce a standardní odinstalaci.
 Pro přípravu klientského vydání je nutný důvěryhodný podpis vydavatele.
 Podpis ověřuje původ a integritu souboru; sám negarantuje okamžité odstranění
@@ -38,11 +37,12 @@ varování SmartScreen. [Oficiální vysvětlení Microsoftu](https://learn.micr
 Vydání pro macOS a Linux nebyla sestavena ani ověřena.
 
 Podrobnosti o sestavení, datech a ověření: [docs/desktop.md](docs/desktop.md).
-Zveřejněné vývojové vydání: [0.1.8 — adaptivní přísnost, optické vady a temná komora](docs/releases/0.1.8.md).
+Zveřejněné vývojové vydání: [0.1.9 — plně lokální, bez modelů, automatický výběr](docs/releases/0.1.9.md).
+Předchozí: [0.1.8 — adaptivní přísnost, optické vady a temná komora](docs/releases/0.1.8.md).
 Navazuje na [0.1.7](docs/releases/0.1.7.md) (lokální automatika a výběr fotku po fotce), adaptivní retuš, klonovací a hojivý štětec, celé originály a označení hlavního motivu.
 Přehled dokumentace: [docs/README.md](docs/README.md).
 
-[Aktuální snímky 0.1.8](demo-screenshots/README.md) ukazují přehled pracovní sady,
+[Snímky rozhraní 0.1.8](demo-screenshots/README.md) ukazují přehled pracovní sady,
 výběr fotku po fotce, kontaktní arch celé sady, porovnání a editor. Jde o browserové snímky
 rozhraní stejného zdrojového kódu; nenahrazují nativní ověření Windows aplikace.
 
@@ -313,8 +313,9 @@ Při odinstalaci je odstranění dat samostatná volba.
   Předchozí nativní a browserové kontroly popisují [poznámky k 0.1.7](docs/releases/0.1.7.md) a [0.1.6](docs/releases/0.1.6.md). Instalace na čistých Windows není ověřená.
 - Syntetické kontroly a místní fotografické sady neprokazují obecnou přesnost
   napříč žánry, fotoaparáty a RAW soubory.
-- Současný zdrojový kód (5. 12. 2026): TypeScript, 213 testů ve 29 souborech a desktopový frontend build.
-  Instalátor z něj zatím nebyl vydán.
+- Ověření vydání 0.1.9 (5. 12. 2026): TypeScript, 211 testů ve 28 souborech, desktopový frontend build
+  a lokální sestavení Windows NSIS balíčku ([vydání 0.1.9](docs/releases/0.1.9.md)). Automatický výběr,
+  retuš a laso nebyly proklikané v nainstalované aplikaci.
 - Retuš bez modelu není ověřená na všech typech scén; velké složité oblasti mohou vyžadovat ruční dokončení.
 
 Historický audit a záznam implementace: [docs/culling-local-audit.md](docs/culling-local-audit.md).

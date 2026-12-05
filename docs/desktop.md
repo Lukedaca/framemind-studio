@@ -7,8 +7,8 @@ Jde o instalovatelnou aplikaci s vlastním oknem; rozhraní není přepsané do 
 ## Instalace a aktualizace
 
 Klientské vydání zatím není dostupné. Nepodepsaný vývojový náhled
-`FrameMind-Studio_0.1.8_x64-setup.exe` je v
-[GitHub Releases](https://github.com/Lukedaca/framemind-studio/releases/tag/v0.1.8); není určen klientům.
+`FrameMind-Studio_0.1.9_x64-setup.exe` je v
+[GitHub Releases](https://github.com/Lukedaca/framemind-studio/releases/tag/v0.1.9); není určen klientům.
 Instalátor NSIS nabízí češtinu a angličtinu, licenci MIT, volbu složky a zástupce.
 Instaluje pro aktuálního uživatele, výchozí složka je
 `%LOCALAPPDATA%\FrameMind Studio\`. Uživatel nepotřebuje vývojové nástroje.
@@ -18,7 +18,7 @@ který použije, pokud runtime není nainstalovaný. Připojení není potřeba 
 stažení tohoto předpokladu během instalace. Instalace na čistém Windows bez
 WebView2 dosud nebyla ověřena; místní test používá už přítomný runtime.
 
-Instalátor 0.1.8 není podepsaný certifikátem vydavatele. Nepožadujeme vypnutí
+Instalátor 0.1.9 není podepsaný certifikátem vydavatele. Nepožadujeme vypnutí
 SmartScreen, odblokování souborů ani instalaci vlastních důvěryhodných certifikátů.
 Automatický updater není implementovaný. Další verze se instalují ručně.
 Odinstalace je v nastavení aplikací Windows. Volba odstranění místních dat je
@@ -42,10 +42,10 @@ Výstupy:
 
 - `dist-desktop/`: zabalený frontend bez PWA a service workeru.
 - `src-tauri/target/release/framemind-studio.exe`: vlastní aplikace.
-- `src-tauri/target/release/bundle/nsis/FrameMind Studio_0.1.8_x64-setup.exe`: instalátor aktuálních zdrojů.
+- `src-tauri/target/release/bundle/nsis/FrameMind Studio_0.1.9_x64-setup.exe`: instalátor aktuálních zdrojů.
 
-Aktuální vydání 0.1.8 používá culling local-2.0 s automatickou přísností, směrovým pohybovým rozmazáním, kontaktním archem a vylepšeným výběrem fotku po fotce.
-Podrobnosti, provedené kontroly a jejich hranice: [vydání 0.1.8](releases/0.1.8.md).
+Aktuální vydání 0.1.9 je plně lokální bez modelů a cloudových funkcí, s vlastní retuší, lasem a cullingem local-2.0 a s automatickým výběrem.
+Podrobnosti, provedené kontroly a jejich hranice: [vydání 0.1.9](releases/0.1.9.md).
 Starší nativní kontroly níže jsou datované a neprokazují stav nového sestavení.
 
 Název souboru zveřejněného na GitHubu používá `FrameMind-Studio` s pomlčkou;
@@ -145,10 +145,10 @@ bez úspěšného opakování se tento starší stav může po restartu obnovit.
 
 ## Připojení a omezení
 
-Současný zdrojový kód běží celý v počítači: culling, automatický výběr, retuš
+Od vydání 0.1.9 běží Studio celé v počítači: culling, automatický výběr, retuš
 i laso jsou vlastní algoritmy bez modelů, písma jsou přibalená a API klíč není potřeba.
 CSP v `src-tauri/tauri.conf.json` povoluje jen vlastní soubory aplikace a její IPC.
-Zveřejněný instalátor 0.1.8 je starší: ještě obsahoval model U²-NetP, stahoval modely
+Instalátor 0.1.8 a starší ještě obsahoval model U²-NetP, stahoval modely
 retuše a písma a měl dvě funkce s Gemini. Rozpis: [README](../README.md#připojení-a-data).
 
 Desktop nepoužívá PWA ani service worker.

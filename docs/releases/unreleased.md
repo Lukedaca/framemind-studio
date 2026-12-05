@@ -1,29 +1,7 @@
 # Unreleased
 
-The latest published Windows development preview is `0.1.8` (`local-2.0`).
-Changes after it, not yet released:
-
-- **Fully local, no models.** Gemini (text edit, find by description, API key),
-  MediaPipe detectors, the U²-NetP culling model, ONNX Runtime and the MI-GAN /
-  LaMa / SAM retouch models are removed. Fonts are bundled. The desktop CSP allows
-  only the application's own files and IPC. A key saved by earlier versions is
-  deleted on start. Studio is desktop only; the web/PWA build is removed.
-- **Retouch without models:** own multi-scale patch-based fill from the same photo,
-  computed in a worker at native resolution.
-- **Smart lasso without models:** edge-following segments by colour and position;
-  a click offers Part / Object / Whole.
-- **Culling from pixels for any camera or phone:** the optics lattice covers the whole
-  frame without a subject mask; object outlines flag focus behind the subject for
-  review (never rejection); a small lit object on black or dark object in a blown
-  sky is no longer rejected for exposure.
-- **Automatic selection:** 25 pixel criteria combined with weights learned from the
-  photographer's own decisions per genre (K/X or an older shoot: originals against
-  delivered folder). Selects N photos, one per series first, marks reasons, never
-  changes a verdict. Leave-one-shoot-out on 29 shoots: AUC 0.53, a 2x selection holds
-  283 of 779 delivered photos versus 260 by chance.
-
-Verification of the current source (5 December 2026): TypeScript, 213 tests in 29
-files and the desktop frontend build. No installer has been built from it.
+No unpublished application changes after [release 0.1.9](0.1.9.md).
+The latest published Windows development preview is `0.1.9` (`local-2.0`).
 
 ## Archived development log before 0.1.7
 

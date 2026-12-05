@@ -5,7 +5,7 @@ Engine `local-2.0` měří rozmazání hran v pixelech po celém záběru, obrys
 a vlastní technické metriky pro automatické označení ponechat, zkontrolovat nebo
 vyřadit. Stejný postup platí pro JPEG z libovolného fotoaparátu, telefon i vložený
 náhled RAW; značková metadata ostření se nečtou. Ruční rozhodnutí fotografa mají přednost.
-Tento návod popisuje současný zdrojový kód. Zveřejněné vydání [0.1.8](releases/0.1.8.md)
+Tento návod popisuje vydání [0.1.9](releases/0.1.9.md). Předchozí vydání [0.1.8](releases/0.1.8.md)
 ještě hledalo objekty přibaleným modelem U²-NetP; ten je odstraněný.
 
 ## Výběr a prohlížení originálů

@@ -14,8 +14,7 @@ The author and maintainer is [Lukáš Drštička (Lukedaca)](https://github.com/
 services or API keys. Culling, automatic selection, retouching and the lasso are own
 algorithms working from the photo's pixels; fonts are bundled. The application does
 not connect to the internet; its content security policy allows only its own files.
-This applies to the current source code; the published 0.1.8 installer is an older
-version that still contained models and two cloud editor features.
+This applies from release 0.1.9; earlier installers still contained models and two cloud editor features.
 Details: [Connections and data](#connections-and-data).
 
 ## Install on Windows
@@ -24,13 +23,13 @@ The desktop version uses **Tauri 2, Rust and Microsoft WebView2**. The React
 interface runs in a dedicated application window. The installed application
 does not require Vite, a terminal or an external browser.
 
-**A client release is not available yet.** The 0.1.8 package on
-[GitHub Releases](https://github.com/Lukedaca/framemind-studio/releases/tag/v0.1.8) is an unsigned
+**A client release is not available yet.** The 0.1.9 package on
+[GitHub Releases](https://github.com/Lukedaca/framemind-studio/releases/tag/v0.1.9) is an unsigned
 development preview. Do not distribute it to clients. Windows may show SmartScreen
 or block installation; disabling protection is not part of the installation instructions.
 
 Users do not need Git, Node.js or Rust. The installer includes an offline WebView2
-installer for computers without the runtime, making it about 318 MB.
+installer for computers without the runtime, making it about 302 MB.
 Installation is per user, with shortcuts and standard uninstallation.
 Preparing a client release requires a trusted publisher signature. Signing verifies
 file origin and integrity; it does not guarantee immediate SmartScreen reputation.
@@ -38,9 +37,10 @@ file origin and integrity; it does not guarantee immediate SmartScreen reputatio
 macOS and Linux packages have not been built or verified.
 
 Build, storage and verification details: [docs/desktop.md](docs/desktop.md).
-Published development release: [0.1.8 — adaptive strictness, optical defect rejection and darkroom UX](docs/releases/0.1.8.md).
+Published development release: [0.1.9 — fully local, no models, automatic selection](docs/releases/0.1.9.md).
+Previous: [0.1.8 — adaptive strictness, optical defect rejection and darkroom UX](docs/releases/0.1.8.md).
 
-[Current 0.1.8 screenshots](demo-screenshots/README.md) show the working-set overview,
+[0.1.8 interface screenshots](demo-screenshots/README.md) show the working-set overview,
 photo-by-photo review, whole-set Contact Sheet grid, comparison and editor. These are browser
 captures of the same source; they do not replace native Windows runtime verification.
 Includes adaptive retouching, clone and heal brushes, full originals and manual subject selection.
@@ -314,8 +314,9 @@ is a separate uninstall option.
   Earlier browser and native Windows executable checks remain documented in [release 0.1.7](docs/releases/0.1.7.md) and [0.1.6](docs/releases/0.1.6.md). Clean Windows installation remains unverified.
 - Synthetic checks and local photo sets do not establish general accuracy across
   genres, cameras and RAW files.
-- Current source code (5 December 2026): TypeScript, 213 tests across 29 files and the desktop frontend build.
-  No installer has been released from it yet.
+- Release 0.1.9 verification (5 December 2026): TypeScript, 211 tests across 28 files, the desktop frontend build
+  and local Windows NSIS packaging ([release 0.1.9](docs/releases/0.1.9.md)). Automatic selection, retouching
+  and the lasso were not exercised in the installed application.
 - Model-free retouching has not been verified on every kind of scene; large complex areas may need manual finishing.
 
 Historical audit and implementation record: [docs/culling-local-audit.md](docs/culling-local-audit.md).
