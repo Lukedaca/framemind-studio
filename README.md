@@ -96,7 +96,7 @@ Instalátor vzniká v `src-tauri/target/release/bundle/nsis/`.
 | Úpravy | Automatická úprava z histogramu, posuvníky, ořez a hromadné použití úprav na celou sadu |
 | Lokální retuš | Výplň z pixelů téže fotky, klonování, hojivý štětec, chytré laso podle barev a hran, porovnání variant; bez modelů |
 | Export | JPEG / PNG, kvalita, velikost a vodoznak; jednotlivá fotka nebo sada |
-| Projekty a klienti | Lokální CRM a náhled galerie v profilu aplikace nebo prohlížeče |
+| Projekty a klienti | Lokální CRM a místní náhled vybraných fotek projektu v profilu aplikace; nic se nezveřejňuje |
 | Rozhraní | Čeština a angličtina; Windows desktop |
 
 Pracovní náhled úprav je bezeztrátový PNG s delší stranou nejvýše 1600 px.

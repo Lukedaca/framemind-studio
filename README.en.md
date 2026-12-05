@@ -96,7 +96,7 @@ The installer is written to `src-tauri/target/release/bundle/nsis/`.
 | Adjustments | Histogram-based auto adjustment, sliders, crop and apply-to-whole-set sync |
 | Local retouching | Fill from the same photo's pixels, clone, heal, smart lasso by colour and edges, variant comparison; no models |
 | Export | JPEG / PNG, quality, size and watermark; one photo or the set |
-| Projects and clients | Local CRM and gallery preview in the application or browser profile |
+| Projects and clients | Local CRM and a local preview of a project's selected photos in the application profile; nothing is published |
 | Interface | Czech and English; Windows desktop |
 
 Adjustment previews are lossless PNGs with a maximum long edge of 1600 px.

@@ -53,21 +53,6 @@ const GallerySettingsPanel: React.FC<GallerySettingsPanelProps> = ({ project, on
         </button>
       </div>
 
-      <div className="flex items-center gap-3">
-        <label className="flex items-center gap-2 text-xs text-text-primary">
-          <input
-            type="checkbox"
-            checked={project.gallery.allowDownload}
-            onChange={(event) =>
-              onUpdate({
-                gallery: { ...project.gallery, allowDownload: event.target.checked },
-              })
-            }
-          />
-          {t.crm_allow_download}
-        </label>
-      </div>
-
       {/* Studio nic nezveřejňuje: klient dostane export, aplikace je ke stažení na GitHubu. */}
       <div className="bg-black/40 border border-border-subtle rounded-2xl p-4 space-y-2 text-xs">
         <p className="text-text-secondary">{t.crm_gallery_local_note}</p>
