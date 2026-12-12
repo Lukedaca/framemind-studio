@@ -55,7 +55,11 @@ try {
   await page.getByRole('button', { name: 'Spustit lokální culling', exact: true }).click();
   await page.getByRole('navigation', { name: 'Fronta fotek' }).waitFor({ timeout: 60000 });
   await page.waitForFunction(() => [...document.querySelectorAll('nav[data-queue], [data-queue-id] img')].every(image => !(image instanceof HTMLImageElement) || image.complete));
+  await page.waitForFunction(()=>!document.querySelector('[aria-live="polite"] .animate-fade-in'));
   await capture('culling');
+  await page.getByRole('button',{name:'Director',exact:true}).click();
+  await page.locator('.loupe canvas').waitFor();
+  await capture('director');
   await page.getByRole('button', { name: 'Celá sada', exact: true }).click();
   await capture('grid');
   const comparisonChoices = page.getByRole('button', { name: /^Vybrat k porovnání / });
@@ -81,8 +85,8 @@ try {
   await page.getByRole('button', { name: 'Export 05', exact: true }).click();
   await page.getByRole('radio', { name: 'PNG', exact: true }).waitFor(); await capture('export');
   assert.deepEqual(errors, []);
-  await writeFile(new URL('report.json', output), JSON.stringify({ version, prefix, screenshots: 10, isolatedProfile: true, publicDemoImages: true, mainSloganWithoutFullStops: true, pageErrors: errors }, null, 2));
-  console.log('Ten current-interface screenshots captured, including focus, grid and original-resolution comparison; heading and page-error checks passed.');
+  await writeFile(new URL('report.json', output), JSON.stringify({ version, prefix, screenshots: 11, isolatedProfile: true, publicDemoImages: true, mainSloganWithoutFullStops: true, pageErrors: errors }, null, 2));
+  console.log('Eleven current-interface screenshots captured, including focus, grid and original-resolution comparison; heading and page-error checks passed.');
 } finally {
   await browser?.close();
   server.kill();

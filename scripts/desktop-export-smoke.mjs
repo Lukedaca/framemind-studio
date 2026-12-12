@@ -21,7 +21,7 @@ const page = context.pages().find(page => page.url().startsWith('https://tauri.l
 assert.ok(page, 'No FrameMind Studio WebView found');
 const errors = [];
 page.on('pageerror', error => errors.push(error.message));
-page.on('console', message => { if (message.type() === 'error' && message.text().includes('Export failed:')) errors.push(message.text()); });
+page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
 const report = {};
 const waitFile = async path => {
   await page.waitForFunction(() => !document.body.innerText.includes('Exportuji dávku...'));
@@ -48,28 +48,30 @@ try {
   await page.getByRole('button', { name: 'Export 05', exact: true }).click();
   const saveAs = page.getByRole('button', { name: 'Uložit jako...', exact: true });
   await saveAs.waitFor();
-  const dismiss = reply('dismiss'); await saveAs.click(); await dismiss;
+  await Promise.all([reply('dismiss'),saveAs.click()]);
   await page.waitForFunction(() => [...document.querySelectorAll('button')].some(button => button.textContent.trim() === 'Uložit jako...' && !button.disabled));
   assert.deepEqual((await readdir(output)).sort(), ['IMG_9001.jpg', 'IMG_9002.jpg', 'batch']);
   report.cancelledSave = true;
 
   const jpegPath = fileURLToPath(new URL('saved.jpg', output));
-  const saveJpeg = reply('save', jpegPath); await saveAs.click(); await saveJpeg;
+  await Promise.all([reply('save',jpegPath),saveAs.click()]);
   const jpegBytes = await waitFile(jpegPath);
   assert.deepEqual([...jpegBytes.subarray(0, 3)], [255, 216, 255]);
   report.jpegBytes = jpegBytes.length;
 
   await page.getByRole('radio', { name: 'PNG', exact: true }).click();
   const pngPath = fileURLToPath(new URL('saved.png', output));
-  const savePng = reply('save', pngPath);
-  await page.getByRole('button', { name: 'Stáhnout obrázek', exact: true }).click(); await savePng;
+  const pngButton=page.getByRole('button',{name:'Uložit obrázek',exact:true});
+  await pngButton.waitFor();
+  await Promise.all([reply('save',pngPath),pngButton.click()]);
   const pngBytes = await waitFile(pngPath);
   assert.deepEqual([...pngBytes.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10]);
   assert.equal(pngBytes.readUInt32BE(16), 128); assert.equal(pngBytes.readUInt32BE(20), 96);
   report.pngDimensions = [128, 96];
 
-  const saveBatch = reply('directory', fileURLToPath(batch));
-  await page.getByRole('button', { name: 'Uložit vše do složky (2)', exact: true }).click(); await saveBatch;
+  const saveBatch=page.getByRole('button',{name:'Uložit vše do složky (2)',exact:true});
+  await saveBatch.waitFor();
+  await Promise.all([reply('directory',fileURLToPath(batch)),saveBatch.click()]);
   await waitFile(fileURLToPath(new URL('edited_IMG_9001.png', batch)));
   await waitFile(fileURLToPath(new URL('edited_IMG_9002.png', batch)));
   report.batchFiles = await readdir(batch);

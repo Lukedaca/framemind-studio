@@ -1,7 +1,57 @@
 # Unreleased
 
-No unpublished application changes after [release 0.1.9](0.1.9.md).
-The latest published Windows development preview is `0.1.9` (`local-2.0`).
+## 0.2.0 · APEX development build
+
+The last published preview documented here is [0.1.9](0.1.9.md). This branch builds
+an unsigned Windows installer. Installation and public distribution are separate steps.
+
+### Výběr
+
+Po analýze otevři Director. Šipky nahoru a dolů přepínají momenty, šipky doleva a doprava
+procházejí snímky. Myší nad fotkou posouváš detail. C otevře porovnání až čtyř záběrů,
+Z detail. K ponechá, R vrátí ke kontrole a X vyřadí. Tlačítko Upravit vybrané vytvoří
+pracovní sadu jen z ručních K. Zpět v editoru obnoví předchozí sadu. Hvězdičky v celé
+sadě jsou samostatné návrhy. Před předáním projdi i technicky vyřazené fotky.
+
+The technical verdict engine remains local-2.0. Director orders frames using capture
+time, existing series and coarse luminance change. A 32 × 32 block displacement estimate
+adds a small sports/motion bonus. Camera pans can also produce this signal. The score
+gap is a heuristic, not a probability. K/X profile learning gives priority to pairs
+within a moment. Folder learning matches unique source stems, including edited_ and
+autopilot_ prefixes. Use one original format and a matching output folder.
+
+### Editor a výstupy
+
+F skryje panely, Esc je obnoví. Rozložení ukládá šířku panelu a velikost pásu náhledů.
+Ve Windows lze otevřít samostatný náhled. Zebra zvýrazňuje ořez kanálů v náhledu.
+RGB používá tři body jasové křivky a samostatné korekce středních tónů kanálů.
+HSL upravuje jedno zvolené pásmo. Lokální světlo kombinuje radiální filtr a svislý
+přechod. Sjednocení odhaduje jas, kontrast a barevné rozdíly ze zmenšenin celé sady.
+
+RAW se vyvolává jednotlivě na vyžádání. LibRaw běží v místním workeru, používá
+matici fotoaparátu a 16bitový mezivýsledek. Další editace pracuje s 8bitovým PNG.
+Opakované vyvolání po potvrzení nahradí předchozí retuš a pixelový ořez.
+Nové tahy se ukládají jako PNG vrstvy. Jejich krytí lze změnit nebo je odebrat.
+Pozdější vrstvy uchovávají vzorky z okamžiku vzniku. Režim tenkých linií omezuje
+rekonstrukci na kontrastní linie uvnitř ručního tahu a vyžaduje kontrolu.
+
+Dávka obsahuje základní výstup a vybrané varianty s předponami ve stejné složce.
+Změna poměru stran znamená středový výřez z plného záběru. Původní EXIF se nekopírují.
+Kontaktní arch má do 30 snímků na stránku. Pozastavení platí mezi položkami během
+aktuální relace. Windows vytváří dávkové soubory výhradně pod volnými názvy a kontroluje
+zapsané bajty. Při chybě zůstávají dokončené soubory ve složce.
+
+### Verification
+
+Run `npm run typecheck`, `npm run test:run`, `npm run build:desktop` and
+`node scripts/apex-smoke.mjs [local-raw-file]`. The smoke runs in isolated Chromium.
+Run `node scripts/moment-audit.mjs shootA shootB` with RAW and JPEG subfolders for
+an aggregate, leave-one-shoot-out check. This audit scores frames individually before
+moment grouping and omits the interactive duplicate-verification stage.
+Two local sports sets (146 and 81 frames) yielded 8/23 and 7/16 paired outputs at
+twice the delivered count. Four and three paired frames respectively failed the initial
+technical filter. This small result cannot establish an improvement on the earlier
+29-shoot evaluation. No photographs, paths or filenames are part of the report.
 
 ## Archived development log before 0.1.7
 

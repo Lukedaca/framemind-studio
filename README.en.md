@@ -7,6 +7,10 @@
 </div>
 
 FrameMind Studio is an open-source application run locally on your own computer.
+Development version 0.2.0 adds [Director, darkroom controls, retouch layers and delivery profiles](docs/releases/unreleased.md).
+Import and culling use the embedded JPEG. The editor can separately develop supported
+originals through LibRaw into an 8-bit sRGB working copy. The published 0.1.9 selection
+results below describe the previous ranking implementation.
 GitHub hosts the source, backup and contributions; the application is not deployed.
 The author and maintainer is [Lukáš Drštička (Lukedaca)](https://github.com/Lukedaca).
 
