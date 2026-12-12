@@ -16,7 +16,7 @@ self.onmessage = async ({ data }: MessageEvent<PreviewRequest>) => {
     }
     const canvas = renderEdits(
       { image: bitmap, width: bitmap.width, height: bitmap.height }, data.edits,
-      { scale: 1, maxSize: EDITOR_PREVIEW_MAX_SIZE }, () => new OffscreenCanvas(1, 1),
+      { zebra:data.zebra, scale: 1, maxSize: EDITOR_PREVIEW_MAX_SIZE }, () => new OffscreenCanvas(1, 1),
     );
     const blob = await canvas.convertToBlob({ type: 'image/png' });
     self.postMessage({ id: data.id, blob } satisfies PreviewResponse);

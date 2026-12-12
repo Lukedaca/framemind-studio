@@ -43,9 +43,20 @@ export const writeDesktopBlob = async (
   fileName: string,
 ): Promise<void> => {
   assertFileName(fileName);
-  const [{ join }, { writeFile }] = await Promise.all([
+  const [{ join }, { writeFile, readFile, exists }] = await Promise.all([
     import('@tauri-apps/api/path'),
     import('@tauri-apps/plugin-fs'),
   ]);
-  await writeFile(await join(directory.desktopPath, fileName), new Uint8Array(await blob.arrayBuffer()));
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  for (let i=1;i<=10000;i++) {
+    const name=i===1 ? fileName : fileName.replace(/(\.[^.]+)?$/, '_'+i+'$1');
+    const path=await join(directory.desktopPath,name);
+    if (await exists(path)) continue;
+    // Exclusive create also protects against another writer after the existence check.
+    await writeFile(path,bytes,{createNew:true});
+    const copy=await readFile(path);
+    if(copy.length!==bytes.length || !copy.every((v,k)=>v===bytes[k])) throw Error('EXPORT_VERIFY_FAILED '+name);
+    return;
+  }
+  throw Error('EXPORT_NAME_LIMIT');
 };

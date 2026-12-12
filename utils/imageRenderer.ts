@@ -1,7 +1,9 @@
 import type { ManualEdits } from '../types';
+import { grade } from './darkroom';
 
 export interface RenderOptions {
   scale: number;
+  zebra?: boolean;
   /** Preview bound only. Export leaves this unset. */
   maxSize?: number;
 }
@@ -63,7 +65,7 @@ export function renderEdits<C extends EditCanvas>(
   ctx.drawImage(source.image, srcX, srcY, srcW, srcH, 0, 0, finalWidth, finalHeight);
 
   // --- 3. Pixel Manipulation ---
-  const hasPixelEdits =
+  const hasPixelEdits = edits.darkroom !== undefined || options.zebra ||
       edits.brightness !== 0 || edits.contrast !== 0 ||
       edits.saturation !== 0 || edits.vibrance !== 0 ||
       edits.shadows !== 0 || edits.highlights !== 0 ||
@@ -142,6 +144,7 @@ export function renderEdits<C extends EditCanvas>(
         data[i + 2] = Math.max(0, Math.min(255, b));
       }
 
+      if (edits.darkroom || options.zebra) grade(data,finalWidth,finalHeight,edits.darkroom ?? {},options.zebra);
       ctx.putImageData(imageData, 0, 0);
 
       if (edits.noiseReduction > 0 || edits.sharpness > 0 || edits.clarity > 0) {

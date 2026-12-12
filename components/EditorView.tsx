@@ -2,6 +2,14 @@ import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import CanvasViewport, { type CanvasViewportHandle, type RetouchTool } from './editor/CanvasViewport';
 import { sampleRetouch, type SampleStroke, type SamplePatch } from '../services/sampleRetouch';
 import AdjustPanel from './editor/AdjustPanel';
+import { ProofButton } from './ProofWindow';
+import DarkroomPanel from './editor/DarkroomPanel';
+import DeliveryPanel from './editor/DeliveryPanel';
+import { matchTone, sampleTone } from '../utils/darkroom';
+import { developRaw, type RawRecipe } from '../services/rawDevelop';
+import { storePatch,flatten,thinMask } from '../services/retouchStack';
+import type { RetouchLayer } from '../types';
+import { deliveryEdits, sheet, type Delivery } from '../utils/delivery';
 import RetouchPanel from './editor/RetouchPanel';
 import RetouchVariants, { type RetouchVariant } from './editor/RetouchVariants';
 import ExportPanel, { type ExportOptions } from './editor/ExportPanel';
@@ -103,7 +111,21 @@ const loadBrush = () => {
 
 const EditorView: React.FC<EditorViewProps> = (props) => {
   const { files, activeFileId, onSetFiles, onSetActiveFileId, activeAction, addNotification, history, onUndo, onRedo } = props;
-  const { t } = useTranslation();
+  const { t,language } = useTranslation();
+  const cs=language==='cs';
+  const [clean,setClean]=useState(false);
+  const [panel,setPanel]=useState(()=>Number(localStorage.getItem('fm.panel'))||340);
+  const [thumb,setThumb]=useState(()=>Number(localStorage.getItem('fm.thumb'))||80);
+  const [zebra,setZebra]=useState(false);
+  const [profiles,setProfiles]=useState<Delivery[]>([]);
+  const [contact,setContact]=useState(false);
+  const [paused,setPaused]=useState(false);
+  const resume=useRef<(()=>void)|null>(null);
+  const cancel=useRef(false);
+  const [batch,setBatch]=useState(false);
+  const jobRef=useRef(false);
+  const stop=()=>{ cancel.current=true; resume.current?.(); };
+  useEffect(()=>()=>{cancel.current=true;resume.current?.();},[]);
   const { storageStatus, retryStorage } = useProject();
 
   const [mode, setMode] = useState<Mode>(() => modeFromAction(activeAction));
@@ -143,7 +165,7 @@ const EditorView: React.FC<EditorViewProps> = (props) => {
   const pendingRetouchRef = useRef<PendingRetouch | null>(null);
   const retouchRequestRef = useRef(0);
   const retouchScopeRef = useRef('');
-  const retouchBusy = retouching || pendingRetouch !== null;
+  const retouchBusy = !!busyLabel || retouching || pendingRetouch !== null;
   useEffect(() => {
     try { localStorage.setItem(CONTEXT_KEY, retouchContext); } catch { /* preference only */ }
   }, [retouchContext]);
@@ -170,6 +192,8 @@ const EditorView: React.FC<EditorViewProps> = (props) => {
   const savingRef = useRef(false);
   savingRef.current = savingRetouch;
   const activeFile = useMemo(() => files.find((f) => f.id === activeFileId), [files, activeFileId]);
+  const [linesOnly,setLinesOnly]=useState(false);
+  const [perspective,setPerspective]=useState(0);
   const manualEdits = (activeFileId && draftEdits?.[activeFileId]) || activeFile?.edits || INITIAL_EDITS;
   const activeIndex = files.findIndex((f) => f.id === activeFileId);
   const previewSourceKey = activeFile ? `${activeFile.id}:${activeFile.previewUrl}` : null;
@@ -249,7 +273,7 @@ const EditorView: React.FC<EditorViewProps> = (props) => {
         const unchanged = applyFileEdits([file], { [file.id]: INITIAL_EDITS })[0] === file && file.file === base;
         if (unchanged) return file;
         changed = true;
-        return { ...file, file: base, previewUrl: file.originalPreviewUrl, edits: INITIAL_EDITS };
+        return { ...file, retouchStack:undefined,rawRecipe:undefined, file: base, previewUrl: file.originalPreviewUrl, edits: INITIAL_EDITS };
       });
       return changed ? next : previous;
     }, t.editor_restore_original);
@@ -261,7 +285,7 @@ const EditorView: React.FC<EditorViewProps> = (props) => {
     let cancelled = false;
     const timer = setTimeout(async () => {
       try {
-        const blob = await previewRendererRef.current?.render(activeFile.file, previewSourceKey, manualEdits);
+        const blob = await previewRendererRef.current?.render(activeFile.file, previewSourceKey, manualEdits, zebra && mode==='adjust');
         if (!blob || cancelled) return;
         setEditedPreview({ sourceKey: previewSourceKey, url: URL.createObjectURL(blob) });
       } catch (e) {
@@ -272,14 +296,14 @@ const EditorView: React.FC<EditorViewProps> = (props) => {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [previewSourceKey, activeFile?.file, manualEdits, mode]);
+  }, [previewSourceKey, activeFile?.file, manualEdits, mode, zebra]);
 
   // --- Retuš ---
   // Uložení retušované fotky do souboru běží na pozadí a vždy jen jedno;
   // tahy mezi tím se do souboru dostanou dalším kolem (bere se nejnovější verze).
   const saveRef = useRef<{ running: boolean; pending: boolean }>({ running: false, pending: false });
 
-  const saveRetouched = useCallback(async (fileId: string, name: string, type: string) => {
+  const saveRetouched = useCallback(async (fileId: string, name: string, type: string, layer:Promise<RetouchLayer>) => {
     const state = saveRef.current;
     if (state.running) {
       state.pending = true;
@@ -296,7 +320,7 @@ const EditorView: React.FC<EditorViewProps> = (props) => {
         const source = workingCanvasRef.current;
         if (!vp || !source) return;
         const version = currentVersionRef.current;
-        const file = await encodeCanvas(source, name, type);
+        const [file,item] = await Promise.all([encodeCanvas(source,name,type),layer]);
         // Mezitím přišel další tah → uložit znovu až s ním.
         if (state.pending || version !== currentVersionRef.current) continue;
         // Mezitím se fotka změnila jinak (zpět, jiná fotka) → výsledek zahodit.
@@ -305,7 +329,7 @@ const EditorView: React.FC<EditorViewProps> = (props) => {
         const url = URL.createObjectURL(file);
         vp.commitSource(url, version);
         baseUrlRef.current = url;
-        onSetFiles((prev) => prev.map((f) => (f.id === fileId ? { ...f, file, previewUrl: url } : f)), t.retouch_history_entry);
+        onSetFiles((prev) => prev.map((f) => (f.id === fileId ? { ...f, file, previewUrl: url, retouchStack:{base:f.retouchStack?.base??f.file,layers:[...(f.retouchStack?.layers??[]),item]} } : f)), t.retouch_history_entry);
       } while (state.pending);
     } catch (e) {
       console.error('Saving retouched photo failed:', e);
@@ -334,7 +358,7 @@ const EditorView: React.FC<EditorViewProps> = (props) => {
       setLastRunMs(patch.ms);
       currentVersionRef.current = version;
       workingCanvasRef.current = attempt.source;
-      saveRetouched(attempt.fileId, attempt.name, attempt.type);
+      saveRetouched(attempt.fileId, attempt.name, attempt.type, storePatch(patch.layer,patch.x,patch.y));
     } finally {
       // applyPatch copies synchronously; release only after its drawImage completes.
       releaseRetouchLayer(patch);
@@ -352,7 +376,7 @@ const EditorView: React.FC<EditorViewProps> = (props) => {
 
   const runRetouch = useCallback(async (fromLasso = false, sample?: SampleStroke) => {
     const vp = viewportRef.current;
-    const mask = vp?.getMaskCanvas();
+    let mask = vp?.getMaskCanvas();
     if (!activeFile || !vp || !mask || !vp.hasMask() || retouchBusy || savingRef.current) return;
     const source = vp.getSourceCanvas();
     if (!source) return;
@@ -372,10 +396,15 @@ const EditorView: React.FC<EditorViewProps> = (props) => {
     try {
       if (retouchTool === 'clone' || retouchTool === 'heal') {
         if (!sample) return;
-        const patch = sampleRetouch(source, mask, sample, retouchTool === 'heal', retouchStrength / 100);
+        const patch = sampleRetouch(source, mask, sample, retouchTool === 'heal', retouchStrength / 100,perspective);
         if (patch) applyRetouchPatch(attempt, patch);
         else { vp.clearMask(); addNotification(t.retouch_clone_outside, 'info'); }
         return;
+      }
+      if(linesOnly && !fromLasso) {
+        const refined=thinMask(source,mask);
+        if(!refined){vp.clearMask();addNotification(cs?'V masce není průběžná tenká linie':'No thin line inside the mask','info');return;}
+        mask=refined;
       }
       const prepared = prepareInpaintMask(source, mask);
       const cropKeys = new Set<string>();
@@ -415,7 +444,7 @@ const EditorView: React.FC<EditorViewProps> = (props) => {
         setVariantProgress(null);
       }
     }
-  }, [activeFile, retouchTool, retouchBusy, compareVariants, retouchContext, harmonize, isRetouchCurrent, applyRetouchPatch, addNotification, t, brushHardness, retouchStrength]);
+  }, [linesOnly,cs,perspective,activeFile, retouchTool, retouchBusy, compareVariants, retouchContext, harmonize, isRetouchCurrent, applyRetouchPatch, addNotification, t, brushHardness, retouchStrength]);
 
   // Laso: fotka se „přečte" (rozloží na dílky) jednou na každou verzi obsahu.
   const ensureEncoded = useCallback(async () => {
@@ -566,31 +595,36 @@ const EditorView: React.FC<EditorViewProps> = (props) => {
     const e = file.edits;
     return e.brightness !== 0 || e.contrast !== 0 || e.saturation !== 0 || e.vibrance !== 0 ||
       e.shadows !== 0 || e.highlights !== 0 || e.clarity !== 0 || e.sharpness !== 0 ||
-      e.noiseReduction !== 0 || !!e.aspectRatio || !!e.cropRect;
+      e.noiseReduction !== 0 || !!e.aspectRatio || !!e.cropRect || !!e.darkroom;
   };
 
   // --- Export ---
   const canUseNativeSave = supportsNativeSavePicker();
-  const buildExport = useCallback(async (file: UploadedFile) => {
+  const buildExport = useCallback(async (file: UploadedFile, profile?:Delivery) => {
     const url = URL.createObjectURL(file.file);
     try {
-      const latestEdits = draftRef.current?.[file.id] || filesRef.current.find(item => item.id === file.id)?.edits || file.edits || INITIAL_EDITS;
-      const blob = await applyEditsAndExport(url, latestEdits, exportOptions);
-      return { blob, fileName: buildEditedFileName(file.file.name, exportOptions.format) };
+      const base = file.edits || INITIAL_EDITS;
+      const edits = profile ? deliveryEdits(base,profile) : base;
+      const options = profile ? {format:'jpeg' as const,scale:1,quality:profile.quality,maxSize:profile.size||undefined} : exportOptions;
+      const blob = await applyEditsAndExport(url, edits, options);
+      return { blob, fileName: (profile ? (profile.prefix?.trim()||profile.name)+'_' : '')+buildEditedFileName(file.file.name, options.format) };
     } finally {
       URL.revokeObjectURL(url);
     }
   }, [exportOptions]);
 
   const withBusy = async (label: string, job: () => Promise<void>) => {
+    if(jobRef.current) return;
+    jobRef.current=true; cancel.current=false;
     setBusyLabel(label);
     try {
       await job();
     } catch (e) {
       if (e instanceof DOMException && e.name === 'AbortError') return;
-      console.error('Export failed:', e);
-      addNotification(`${t.export_failed}: ${e instanceof Error ? e.message : ''}`, 'error');
+      console.error(label,e);
+      addNotification(label+' — '+(e instanceof Error ? e.message : t.msg_error),'error');
     } finally {
+      jobRef.current=false; setBatch(false); setPaused(false); resume.current=null;
       setBusyLabel(null);
     }
   };
@@ -610,17 +644,76 @@ const EditorView: React.FC<EditorViewProps> = (props) => {
 
   const handleExportAll = () => withBusy(t.export_batch_processing, async () => {
     const dir = supportsNativeDirectoryPicker() ? await pickDirectoryForSave() : null;
-    const used = new Map<string, number>();
-    for (let i = 0; i < files.length; i++) {
-      setBusyLabel(`${t.export_batch_processing} ${i + 1}/${files.length}`);
-      const { blob, fileName } = await buildExport(files[i]);
-      const seen = used.get(fileName) || 0;
-      used.set(fileName, seen + 1);
-      const name = seen === 0 ? fileName : fileName.replace(/(\.[^.]+)?$/, `_${seen + 1}$1`);
-      if (dir) await saveBlobToDirectory(dir, blob, name);
-      else await downloadBlob(blob, name);
+    const total=files.length*(1+profiles.length)+(contact?Math.ceil(files.length/30):0);
+    setBatch(true);
+    let done=0;
+    const checkpoint=async()=>{
+      if(resume.current) await new Promise<void>(resolve=>{resume.current=resolve;});
+      if(cancel.current) throw new DOMException('Stopped','AbortError');
+      setBusyLabel(t.export_batch_processing+' '+(done+1)+'/'+total);
+    };
+    const write=async(blob:Blob,name:string)=>{
+      if(cancel.current) return;
+      if(dir) await saveBlobToDirectory(dir,blob,name);
+      else await downloadBlob(blob,name);
+      done++;
+    };
+    for(const profile of [undefined,...profiles]) for (const file of files) {
+      await checkpoint();
+      const {blob,fileName}=await buildExport(file,profile);
+      await write(blob,fileName);
     }
-    addNotification(dir ? `${files.length} ${t.export_batch_saved_to_folder}` : t.export_batch_native_fallback, 'info');
+    if(contact) for(let i=0;i<files.length;i+=30) {
+      await checkpoint();
+      const blob=await sheet(files.slice(i,i+30).map(f=>f.file),i,async k=>{
+        await checkpoint();
+        return (await buildExport(files[k],{name:'Sheet',size:500,quality:92,sharp:0,mark:true})).blob;
+      });
+      await write(blob,'Contact_'+(1+i/30)+'.jpg');
+    }
+    if(!cancel.current) addNotification(dir ? done+' '+t.export_batch_saved_to_folder : t.export_batch_native_fallback,'info');
+  });
+
+  const changeLayers = (layers:RetouchLayer[])=>withBusy(t.retouch_running,async()=>{
+    if(!activeFile?.retouchStack) return;
+    const base=activeFile.retouchStack.base;
+    const file=await flatten(base,layers);
+    if(cancel.current || filesRef.current.find(f=>f.id===activeFile.id)!==activeFile) return;
+    const url=URL.createObjectURL(file);
+    onSetFiles(prev=>prev.map(f=>f===activeFile?{...f,file,previewUrl:url,
+      retouchStack:layers.length?{base,layers}:undefined}:f),t.retouch_history_entry);
+  });
+
+  const develop = (recipe:RawRecipe)=>withBusy('RAW · LibRaw',async()=>{
+    if(!activeFile?.originalFile) return;
+    if(activeFile.file!==activeFile.baseFile && !await confirmAction(cs?'Nové vyvolání nahradí pracovní kopii včetně retuše. Pokračovat?':'Replace the working copy including retouching?')) return;
+    const file=await developRaw(activeFile.originalFile,recipe);
+    if(cancel.current || filesRef.current.find(f=>f.id===activeFile.id)!==activeFile) return;
+    const url=URL.createObjectURL(file);
+    onSetFiles(prev=>prev.map(f=>f===activeFile?{...f,file,previewUrl:url,retouchStack:undefined,rawRecipe:recipe,
+      edits:{...(f.edits??INITIAL_EDITS),cropRect:undefined}}:f),'RAW · LibRaw');
+  });
+
+  const match = ()=>withBusy(cs?'Sjednocení série':'Matching series',async()=>{
+    if (!activeFile || !await confirmAction(t.adjust_apply_all_confirm.replace('{count}',String(files.length)))) return;
+    const stats=async(f:UploadedFile)=>{
+      const bmp=await createImageBitmap(f.file,{resizeWidth:128,resizeHeight:128});
+      try { return sampleTone(bmp); } finally { bmp.close(); }
+    };
+    const ref=await stats(activeFile);
+    const updates:Record<string,ManualEdits>={};
+    const clamp=(n:number)=>Math.max(-100,Math.min(100,n));
+    for (const [i,f] of files.entries()) {
+      if(cancel.current || filesRef.current!==files) return;
+      if(f===activeFile) continue;
+      setBusyLabel((i+1)+' / '+files.length);
+      const delta=matchTone(ref,await stats(f));
+      const d=manualEdits.darkroom;
+      updates[f.id]={...(f.edits??INITIAL_EDITS),brightness:clamp(manualEdits.brightness+delta.brightness),
+        contrast:clamp(manualEdits.contrast+delta.contrast),saturation:manualEdits.saturation,vibrance:manualEdits.vibrance,
+        darkroom:{...f.edits?.darkroom,temperature:clamp((d?.temperature??0)+delta.temperature),tint:clamp((d?.tint??0)+delta.tint)}};
+    }
+    if(!cancel.current && filesRef.current===files) commitEdits(updates,cs?'Sjednocení série':'Match series');
   });
 
   // --- Navigace mezi fotkami a klávesy ---
@@ -635,7 +728,7 @@ const EditorView: React.FC<EditorViewProps> = (props) => {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement;
-      if (retouchBusy || target.closest('dialog')) return;
+      if (retouchBusy || jobRef.current || target.closest('dialog')) return;
       const textInput = target.tagName === 'TEXTAREA' || target.isContentEditable || (target.tagName === 'INPUT' && (target as HTMLInputElement).type !== 'range');
       if (textInput) return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
@@ -651,6 +744,8 @@ const EditorView: React.FC<EditorViewProps> = (props) => {
         return;
       }
       if (target.tagName === 'INPUT') return;
+      if(e.key==='Escape') setClean(false);
+      if(e.key.toLowerCase()==='f' && !e.ctrlKey && !e.altKey && !e.metaKey) setClean(v=>!v);
       if (e.key === 'ArrowLeft') goTo(activeIndex - 1);
       if (e.key === 'ArrowRight') goTo(activeIndex + 1);
       if (mode === 'retouch' && e.key === '[') setBrushSize((s) => Math.max(8, Math.round(s / 1.2)));
@@ -690,7 +785,7 @@ const EditorView: React.FC<EditorViewProps> = (props) => {
       : editedPreviewUrl || activeFile.previewUrl;
 
   return (
-    <div className="flex h-full flex-1 flex-col overflow-hidden">
+    <div style={{'--panel':panel+'px','--thumb':thumb+'px'} as React.CSSProperties} className={'workbench flex h-full flex-1 flex-col overflow-hidden'+(clean?' clean':'')}>
       {/* Horní lišta */}
       <header className="relative z-20 flex h-14 flex-shrink-0 items-center gap-3 border-b border-hairline bg-ink-950/80 px-3 backdrop-blur-xl sm:px-5">
         <button onClick={props.onToggleSidebar} className="fm-icon-btn lg:hidden" aria-label="Menu">
@@ -719,6 +814,17 @@ const EditorView: React.FC<EditorViewProps> = (props) => {
           />
         </div>
         <div className="flex flex-1 items-center justify-end gap-1">
+          <ProofButton src={viewportSrc} cs={cs} fail={()=>addNotification(t.msg_error,'error')}/>
+          <details className="relative">
+            <summary className="fm-icon-btn cursor-pointer" aria-label={cs?'Rozložení':'Layout'}>☷</summary>
+            <div className="lab absolute top-10 right-0 bg-surface w-52">
+              <label>{cs?'Šířka panelu':'Panel width'} {panel}
+                <input type="range" min={280} max={430} step={10} value={panel} onChange={e=>{setPanel(+e.target.value);localStorage.setItem('fm.panel',e.target.value);}}/></label>
+              <label>{cs?'Náhledy':'Thumbnails'} {thumb}
+                <input type="range" min={60} max={150} step={10} value={thumb} onChange={e=>{setThumb(+e.target.value);localStorage.setItem('fm.thumb',e.target.value);}}/></label>
+            </div>
+          </details>
+          <button className="fm-icon-btn" onClick={()=>setClean(true)} title={cs?'Celá plocha (F)':'Clean view (F)'}>⛶</button>
           <button onClick={undo} disabled={history.past.length === 0 || retouchBusy || savingRetouch} className="fm-icon-btn" title={`${t.retouch_undo} (Ctrl+Z)`}>
             <svg viewBox="0 0 20 20" className="h-[18px] w-[18px]" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="M7.5 5 3.5 9l4 4M4 9h8a4.5 4.5 0 0 1 0 9h-2" strokeLinecap="round" strokeLinejoin="round" /></svg>
           </button>
@@ -742,9 +848,14 @@ const EditorView: React.FC<EditorViewProps> = (props) => {
       </header>
 
       <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
-        {/* Plátno */}
+        <div className="toolrail">
+          {(['base-edit','retouch','export'] as const).map((action,i)=><button key={action}
+            disabled={retouchBusy || savingRetouch || !!busyLabel}
+            title={[t.pipeline_step_edit,t.pipeline_step_retouch,t.pipeline_step_export][i]}
+            aria-pressed={mode===['adjust','retouch','export'][i]}
+            onClick={()=>props.onNavigate({view:'editor',action})}>{['◐','✎','↗'][i]}</button>)}
+        </div>
         <main className="fm-stage relative isolate min-h-[45vh] flex-1 overflow-hidden">
-          <img className="fm-backdrop -z-10" src={activeFile.previewUrl} alt="" aria-hidden draggable={false} />
           <CanvasViewport
             ref={viewportRef}
             imageSrc={viewportSrc}
@@ -756,6 +867,14 @@ const EditorView: React.FC<EditorViewProps> = (props) => {
             processing={retouchBusy || savingRetouch}
           />
           {isComparing && <span className="fm-chip is-active pointer-events-none absolute left-1/2 top-4 -translate-x-1/2">{t.editor_original}</span>}
+          {clean && <button className="absolute right-2 top-2 bg-black/70 p-2" onClick={()=>setClean(false)}>Esc</button>}
+          {batch && <div className="absolute bottom-4 left-4 flex gap-2">
+            <button className="fm-btn-ghost" onClick={()=>{
+              if(paused){resume.current?.();resume.current=null;}else resume.current=()=>{};
+              setPaused(!paused);
+            }}>{paused?(cs?'Pokračovat':'Resume'):(cs?'Pozastavit':'Pause')}</button>
+            <button className="fm-btn-ghost" onClick={stop}>{cs?'Zastavit':'Stop'}</button>
+          </div>}
           {mode === 'retouch' && !retouchBusy && !isComparing && (
             <p className="pointer-events-none absolute left-1/2 top-4 hidden -translate-x-1/2 rounded-full border border-hairline bg-ink-950/70 px-4 py-1.5 text-[12px] text-ink-200 backdrop-blur-md sm:block">
               {retouchTool === 'clone' || retouchTool === 'heal' ? t.retouch_sample_hint : t.retouch_hint}
@@ -771,6 +890,10 @@ const EditorView: React.FC<EditorViewProps> = (props) => {
 
         {/* Panel */}
         <aside className="fm-panel w-full flex-shrink-0 overflow-y-auto custom-scrollbar lg:w-[clamp(300px,24vw,420px)]">
+          {mode==='adjust' && <DarkroomPanel key={previewSourceKey} cs={cs} edits={manualEdits.darkroom??{}}
+            change={d=>setEdit('darkroom',d)} begin={beginEdit} end={finishEdit} zebra={zebra} toggle={()=>setZebra(!zebra)}
+            match={files.length>1?match:undefined} busy={!!busyLabel} recipe={activeFile.rawRecipe}
+            develop={activeFile.cullingSource==='embedded-jpeg-preview' && activeFile.originalFile?develop:undefined}/>}
           {mode === 'adjust' && (
             <AdjustPanel
               edits={manualEdits}
@@ -786,7 +909,21 @@ const EditorView: React.FC<EditorViewProps> = (props) => {
             />
           )}
           {mode === 'retouch' && (
-            <fieldset disabled={retouchBusy || savingRetouch} className="min-w-0">
+            <fieldset disabled={!!busyLabel || retouchBusy || savingRetouch} className="min-w-0">
+            <div className="lab">
+              {retouchTool==='brush' && <label><input type="checkbox" checked={linesOnly}
+                onChange={()=>setLinesOnly(!linesOnly)}/> {cs?'Pouze tenké linie v tahu · experiment':'Thin lines inside stroke only · experimental'}</label>}
+              {(retouchTool==='clone'||retouchTool==='heal') && <label>{cs?'Perspektiva zdroje':'Source perspective'} {perspective}%
+                <input type="range" min={-80} max={80} value={perspective} onChange={e=>setPerspective(+e.target.value)}/></label>}
+              {activeFile.retouchStack && <details><summary>{cs?'Vrstvy retuše':'Retouch layers'} · {activeFile.retouchStack.layers.length}</summary>
+                {activeFile.retouchStack.layers.map((item,i,all)=><div key={i} className="flex items-center justify-between">
+                  <span>{i+1}</span><select value={item.opacity} aria-label={(cs?'Krytí ':'Opacity ')+(i+1)}
+                    onChange={e=>changeLayers(all.map((v,k)=>k===i?{...v,opacity:+e.target.value}:v))}>
+                    {[0,25,50,75,100].map(n=><option key={n} value={n}>{n}%</option>)}</select>
+                  <button onClick={()=>changeLayers(all.filter((_,k)=>k!==i))}>{cs?'Odebrat':'Remove'}</button>
+                </div>)}
+              </details>}
+            </div>
             <RetouchPanel
               context={retouchContext}
               onContextChange={setRetouchContext}
@@ -819,6 +956,8 @@ const EditorView: React.FC<EditorViewProps> = (props) => {
             />
             </fieldset>
           )}
+          {mode==='export' && <DeliveryPanel profiles={profiles} change={setProfiles} contact={contact}
+            toggle={()=>setContact(!contact)} cs={cs} busy={!!busyLabel}/>}
           {mode === 'export' && (
             <ExportPanel
               options={exportOptions}

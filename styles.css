@@ -764,3 +764,49 @@ main :is(.rounded-2xl,.rounded-3xl,.rounded-xl),.fm-panel button { border-radius
 .loupe canvas { margin-top:5px; width:100%; height:clamp(80px,15vh,190px); background:#191919 }
 @media (max-height:800px) { .director .proof-rail nav { flex-basis:135px } .proof-rail { gap:5px; padding:6px } }
 
+.lab { padding:12px 16px; border-bottom:1px solid #343538; font-size:12px; display:grid; gap:5px }
+.lab details { padding:8px 0; border-top:1px solid #343538 }
+.lab summary { font-weight:550; cursor:pointer }
+.lab details[open]>*+* { display:block; margin-top:12px }
+.lab details[open]>.flex { display:flex }
+.lab button,.toolrail button { padding:7px; background:#282a2d; border-radius:4px }
+.lab button[aria-pressed=true],.toolrail button[aria-pressed=true] { color:#bcd3ff; background:#233959 }
+.variants { padding:8px 0 0 14px; display:grid; gap:6px }
+.variants input[type=number] { width:76px; float:right; background:#303237; padding-left:6px }
+.toolrail { padding:6px; border-right:1px solid #343538; display:flex; flex-direction:column; gap:6px; font-size:19px }
+.toolrail button { width:36px }
+.workbench.clean { position:fixed; inset:0; z-index:90; background:#191919 }
+.workbench.clean :is(header,aside,nav,.toolrail) { display:none }
+.workbench .fm-panel { border-radius:0; background:#191a1c }
+.workbench .fm-panel section { padding:14px 16px }
+.workbench .fm-panel h3 { font-size:15px }
+.workbench nav.fm-glass { margin:0; border-radius:0; background:#141517 }
+@media(max-width:1023px) {
+  .workbench>div:has(.toolrail) { flex-direction:row }
+  .workbench .fm-panel { width:290px }
+}
+.fm-seg > button.is-active:not(:disabled) { background:#294367;color:#e5f0ff;box-shadow:none }
+.workbench nav.fm-glass { height:var(--thumb) }
+.workbench nav.fm-glass button { height:calc(var(--thumb) - 16px);width:auto;aspect-ratio:3/2 }
+@media(min-width:1024px) {
+  .workbench .fm-panel { width:min(var(--panel),34vw) }
+  .studio-active>aside { width:134px; background:#101113 }
+  .studio-active>main { padding-left:134px }
+  .studio-active>aside>button { height:62px;padding:12px;justify-content:center }
+  .studio-active>aside>button span,.studio-active>aside>div:last-child>p { display:none }
+  .studio-active>aside>nav,.studio-active>aside>div:last-child { padding:7px }
+  .studio-active .fm-nav-item { border-radius:4px;padding:8px 4px;gap:6px;font-size:12px }
+  .studio-active .fm-nav-num { width:23px;height:23px }
+  .studio-active nav>div>button { padding:6px;font-size:11px }
+  .studio-active>aside .fm-eyebrow { font-size:10px;padding:0 6px }
+}
+.studio-active header { min-height:52px;padding:6px 12px;gap:6px }
+.studio-active header h1 { font-size:17px }
+@media(max-width:1300px) {
+  .studio-active header .fm-seg>button { font-size:11px;padding:0 6px }
+  .studio-active header [id^=culling-] { position:absolute;clip-path:inset(50%) }
+}
+.proof-rail nav:has(button:only-child) { flex:0 0 auto;min-height:0;grid-template-columns:1fr }
+.proof-rail nav button:only-child { max-height:120px }
+.proof-rail nav button:only-child img { object-fit:contain }
+.proof-rail button:focus-visible { outline:2px solid #fff }

@@ -361,7 +361,11 @@ const CullingView: React.FC<CullingViewProps> = ({ files, onSetFiles, addNotific
 
   const groups = useMemo(() => director ? moments(files, cullingMap) : [], [files,cullingMap,director]);
   const approved = files.filter(f=>cullingMap.get(f.id)?.manualDecision==='keep');
-  const start = (g:typeof groups[number]) => g.frames.find(f=>cullingMap.get(f.id)?.eyePick && cullingMap.get(f.id)?.manualDecision!=='reject') ?? g.best;
+  const start = (g:typeof groups[number]) => {
+    const eligible = g.frames.filter(f=>getEffectiveDecision(cullingMap.get(f.id))!=='reject');
+    return eligible.find(f=>cullingMap.get(f.id)?.manualDecision==='keep') ?? eligible.find(f=>cullingMap.get(f.id)?.eyePick)
+      ?? (eligible.includes(g.best) ? g.best : eligible[0] ?? g.best);
+  };
   const focusVisibleFiles = useMemo(() => {
     return (director ? groups.flatMap(g=>[start(g),...g.frames.filter(f=>f!==start(g))]) : files).filter(file => {
       const result = cullingMap.get(file.id);
@@ -375,6 +379,8 @@ const CullingView: React.FC<CullingViewProps> = ({ files, onSetFiles, addNotific
   const currentId = focusVisibleFiles.find(file => file.id === focusedId)?.id ?? focusVisibleFiles[0]?.id ?? '';
   const momentIndex = groups.findIndex(g=>g.frames.some(f=>f.id===currentId));
   const moment = groups[momentIndex];
+  const pending = groups.filter(g=>!g.frames.some(f=>cullingMap.get(f.id)?.manualDecision==='keep')
+    && g.frames.some(f=>cullingMap.get(f.id)?.manualDecision!=='reject'));
   const jump = (offset:number) => {
     const next = groups[momentIndex+offset];
     if (next) { setFocusFilter('all'); setFocusedId(start(next).id); setFinished(false); }
@@ -396,7 +402,7 @@ const CullingView: React.FC<CullingViewProps> = ({ files, onSetFiles, addNotific
       return;
     }
     if (focusFilter === 'all') {
-      if (currentIndex === focusVisibleFiles.length - 1) setFinished(true);
+      if (currentIndex === focusVisibleFiles.length - 1) setFinished(!director);
       else if (nextAfterCurrent) setFocusedId(nextAfterCurrent);
     } else {
       const remaining = files.filter(file => {
@@ -505,7 +511,7 @@ const CullingView: React.FC<CullingViewProps> = ({ files, onSetFiles, addNotific
         }
         if (showFocus && key === 'c' && currentSeriesMembers.length > 1) {
           event.preventDefault();
-          setInspectionIds(currentSeriesMembers.slice(0, 4).map(f => f.id));
+          setInspectionIds([currentId,...currentSeriesMembers.map(f=>f.id).filter(id=>id!==currentId)].slice(0,4));
           return;
         }
         const decision: CullingDecision | null = key === 'k' ? 'keep' : key === 'r' ? 'review' : key === 'x' ? 'reject' : null;
@@ -675,7 +681,7 @@ const CullingView: React.FC<CullingViewProps> = ({ files, onSetFiles, addNotific
             onClick={()=>{setDirector(true);setMode('focus');setFinished(false);setFocusFilter('all');}}>Director</button>
           {(['focus', 'grid'] as const).map(value => <button key={value} aria-pressed={!director && mode === value}
             disabled={isRunning || !scored} className={!director && mode === value ? 'is-active' : ''}
-            onClick={() => { setDirector(false); setMode(value); }}>{tr('cull_mode_' + value)}</button>)}
+            onClick={() => { localStorage.removeItem('fm.director'); setDirector(false); setMode(value); }}>{tr('cull_mode_' + value)}</button>)}
         </div>
         <span className="hidden h-5 w-px bg-hairline sm:inline-block" aria-hidden />
         <div className="flex items-center gap-2">
@@ -714,6 +720,10 @@ const CullingView: React.FC<CullingViewProps> = ({ files, onSetFiles, addNotific
         <CullingFocus
           director={director} cs={language==='cs'} moment={moment} position={momentIndex} total={groups.length}
           covered={groups.filter(g=>g.frames.some(f=>cullingMap.get(f.id)?.manualDecision==='keep')).length}
+          pending={pending.length} revisit={()=>{
+            const next=pending.find(g=>groups.indexOf(g)>momentIndex) ?? pending[0];
+            if(next){setFocusFilter('all');setFocusedId(start(next).id);}
+          }}
           jump={jump} approved={approved.length} onApproved={()=>{
             if (!approved.length) return;
             onSetFiles(prev=>prev.filter(f=>cullingMap.get(f.id)?.manualDecision==='keep'),tr('cull_decision_keep'));
@@ -742,10 +752,10 @@ const CullingView: React.FC<CullingViewProps> = ({ files, onSetFiles, addNotific
           }}
           onInspect={id => setInspectionIds([id])}
           onCompareSeries={() => {
-            if (currentSeriesMembers.length > 1) setInspectionIds(currentSeriesMembers.slice(0, 4).map(f => f.id));
+            if (currentSeriesMembers.length > 1) setInspectionIds([currentId,...currentSeriesMembers.map(f=>f.id).filter(id=>id!==currentId)].slice(0,4));
           }}
           onRestart={() => { setFinished(false); setFocusFilter('all'); setFocusedId(files[0]?.id ?? null); }}
-          onShowGrid={() => {setDirector(false);setMode('grid');}}
+          onShowGrid={() => {localStorage.removeItem('fm.director');setDirector(false);setMode('grid');}}
           onContinue={onDone ? async () => { if (await removeRejects()) onDone(); } : undefined}
           continueLabel={tr(counts.reject ? 'cull_apply_editor' : 'cull_continue_editor')}
         />

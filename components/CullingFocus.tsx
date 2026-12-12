@@ -18,6 +18,8 @@ interface CullingFocusProps {
   total: number;
   covered: number;
   jump: (offset:number)=>void;
+  pending:number;
+  revisit:()=>void;
   approved: number;
   onApproved: ()=>void;
   files: UploadedFile[];
@@ -249,7 +251,7 @@ const CullingFocus: React.FC<CullingFocusProps> = props => {
               >
                 ?
               </button>
-              {props.onContinue && (
+              {!director && props.onContinue && (
                 <button
                   type="button"
                   disabled={busy}
@@ -329,6 +331,8 @@ const CullingFocus: React.FC<CullingFocusProps> = props => {
           <label>{cs?'Vybráno':'Selected'} {props.approved} / <input type="number" min={1} value={goal}
             onChange={e=>{const n=Math.max(1,Math.floor(+e.target.value));setGoal(n);localStorage.setItem('fm.goal',String(n));}}/></label>
           <span>{cs?'Zastoupené momenty':'Moments covered'} · {props.covered} / {props.total}</span>
+          <button className="fm-btn-ghost" onClick={props.revisit} disabled={!props.pending}>
+            {cs?'Bez rozhodnutí':'Unresolved'} · {props.pending}</button>
           <button className="fm-btn-primary" disabled={!props.approved} onClick={props.onApproved}>{cs?'Upravit vybrané':'Edit selected'} ({props.approved}) →</button>
           {moment && <p>{!result || result.analysisStatus!=='done'||result.decision==='review' ? (cs?'Prověřit detail':'Check detail') :
             moment.frames.length===1 ? (cs?'Samostatný záběr':'Single frame') :

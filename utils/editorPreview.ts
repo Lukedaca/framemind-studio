@@ -16,11 +16,11 @@ export class EditorPreviewRenderer {
   private imageKey: string | null = null;
   private image: Promise<HTMLImageElement> | null = null;
 
-  render(file: File, sourceKey: string, edits: ManualEdits): Promise<Blob> {
+  render(file: File, sourceKey: string, edits: ManualEdits, zebra=false): Promise<Blob> {
     if (this.disposed) return Promise.reject(aborted());
     return new Promise((resolve, reject) => {
       this.pending?.reject(aborted());
-      this.pending = { id: ++this.sequence, file, sourceKey, edits, resolve, reject };
+      this.pending = { id: ++this.sequence, file, sourceKey, edits, zebra, resolve, reject };
       void this.drain();
     });
   }
@@ -92,7 +92,7 @@ export class EditorPreviewRenderer {
       worker.onmessageerror = () => finish(undefined, new Error('Preview worker message failed.'));
       try {
         // Send only the protocol fields, never the callbacks on the internal job.
-        worker.postMessage({ id: job.id, sourceKey: job.sourceKey, file: job.file, edits: job.edits } satisfies PreviewRequest);
+        worker.postMessage({ id: job.id, sourceKey: job.sourceKey, file: job.file, edits: job.edits, ...(job.zebra ? { zebra:true } : {}) } satisfies PreviewRequest);
       } catch (error) {
         finish(undefined, error instanceof Error ? error : new Error(String(error)));
       }
@@ -116,7 +116,7 @@ export class EditorPreviewRenderer {
     if (this.disposed || job.id !== this.sequence) throw aborted();
     const canvas = renderEdits(
       { image, width: image.naturalWidth, height: image.naturalHeight }, job.edits,
-      { scale: 1, maxSize: EDITOR_PREVIEW_MAX_SIZE }, () => document.createElement('canvas'),
+      { zebra:job.zebra, scale: 1, maxSize: EDITOR_PREVIEW_MAX_SIZE }, () => document.createElement('canvas'),
     );
     return new Promise((resolve, reject) => {
       canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('Preview encoding failed.')), 'image/png');

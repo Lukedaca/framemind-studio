@@ -33,6 +33,8 @@ const CullingEyePanel: React.FC<Props> = ({ files, cullingMap, genre, disabled, 
   const candidates = measured.filter(f => getEffectiveDecision(cullingMap.get(f.id)) !== 'reject');
   const defaultCount = Math.max(1, Math.round(candidates.length * (profile.keepRate[genre] ?? 0.15)));
   const [count, setCount] = useState<number | null>(null);
+  const kept = files.filter(f=>cullingMap.get(f.id)?.manualDecision==='keep');
+  const matched = kept.filter(f=>cullingMap.get(f.id)?.eyePick).length;
   const decided = useMemo(() => files.filter(f => {
     const d = cullingMap.get(f.id)?.manualDecision; return d === 'keep' || d === 'reject';
   }).length, [files, cullingMap]);
@@ -88,6 +90,7 @@ const CullingEyePanel: React.FC<Props> = ({ files, cullingMap, genre, disabled, 
     <p className="text-[11px] text-gray-400 leading-relaxed pt-2">
       {learned ? `${tr('cull_eye_status')} ${learned.shoots} ${tr('cull_eye_shoots')} (${tr('cull_genre_' + genre)})` : tr('cull_eye_empty')}
     </p>
+    {!!kept.length && files.some(f=>cullingMap.get(f.id)?.eyePick) && <p className="text-xs">{tr('cull_eye_match')} {matched} / {kept.length}</p>}
     {learned && <ul className="text-[11px] text-gray-300 space-y-0.5">
       {CRITERIA.map((c, k) => ({ c, w: learned.weights[k] })).sort((a, b) => Math.abs(b.w) - Math.abs(a.w)).slice(0, 4)
         .map(({ c, w }) => <li key={c}>{w > 0 ? '+' : '−'} {tr('cull_crit_' + c)}</li>)}

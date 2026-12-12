@@ -1,6 +1,7 @@
 
 import React from 'react';
 import ReactDOM from 'react-dom/client';
+import { ProofWindow } from './components/ProofWindow';
 import App from './App';
 import { LanguageProvider } from './contexts/LanguageContext';
 import { ProjectProvider } from './contexts/ProjectContext';
@@ -18,6 +19,7 @@ if (!rootElement) {
 
 const root = ReactDOM.createRoot(rootElement);
 root.render(
+  (window as Window & {__FM_PROOF__?:boolean}).__FM_PROOF__ ? <ProofWindow/> :
   <React.StrictMode>
     <ErrorBoundary>
       <LanguageProvider>

@@ -184,7 +184,7 @@ export const calculateHistogram = (imageUrl: string): Promise<HistogramData> => 
 export const applyEditsAndExport = (
   imageUrl: string,
   edits: ManualEdits,
-  options: { format: string; quality: number; scale: number }
+  options: { format: string; quality: number; scale: number; maxSize?:number }
 ): Promise<Blob> => {
   return new Promise((resolve, reject) => {
     const img = new Image();

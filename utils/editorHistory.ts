@@ -11,6 +11,7 @@ export const INITIAL_EDITS: ManualEdits = {
 export function editsEqual(a: ManualEdits = INITIAL_EDITS, b: ManualEdits = INITIAL_EDITS): boolean {
   const numeric: (keyof ManualEdits)[] = ['brightness', 'contrast', 'saturation', 'vibrance', 'shadows', 'highlights', 'clarity', 'sharpness', 'noiseReduction', 'aspectRatio'];
   return numeric.every(key => a[key] === b[key])
+    && JSON.stringify(a.darkroom ?? {}) === JSON.stringify(b.darkroom ?? {})
     && JSON.stringify(a.cropRect ?? null) === JSON.stringify(b.cropRect ?? null)
     && JSON.stringify(a.watermark ?? INITIAL_EDITS.watermark) === JSON.stringify(b.watermark ?? INITIAL_EDITS.watermark);
 }

@@ -13,6 +13,8 @@ export default defineConfig(() => {
       preview: {
         host: '127.0.0.1',
       },
+      optimizeDeps: { exclude: ['libraw-wasm'] },
+      worker: { format: 'es' as const },
       plugins: [
         react(),
       ],

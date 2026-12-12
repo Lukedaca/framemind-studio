@@ -1,6 +1,9 @@
 
 export type Language = 'cs' | 'en';
 
+export interface RawRecipe { ev:number; cameraWB:boolean; recover:boolean }
+export interface RetouchLayer { patch:Blob; x:number; y:number; opacity:number }
+
 export interface UploadedFile {
   id: string;
   file: File;
@@ -15,6 +18,8 @@ export interface UploadedFile {
   originalFile?: File; // immutable imported original, also persisted locally
   baseFile?: File; // renderable import before retouch (JPEG preview for RAW)
   edits?: ManualEdits;
+  retouchStack?: { base:File; layers:RetouchLayer[] };
+  rawRecipe?: RawRecipe;
   cullingSource?: 'image' | 'embedded-jpeg-preview';
   category?: string;
 }
@@ -298,6 +303,7 @@ export interface WatermarkSettings {
 }
 
 export interface ManualEdits {
+  darkroom?: import('./utils/darkroom').Darkroom;
   brightness: number;
   contrast: number;
   saturation: number;
