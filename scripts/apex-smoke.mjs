@@ -51,6 +51,26 @@ try {
   await page.keyboard.press('f');
   await page.locator('.workbench.clean').waitFor();
   await page.keyboard.press('Escape');
+  await page.setViewportSize({width:1440,height:960});
+  await button('Retuš 04').click();
+  await page.getByText('Klonovat',{exact:true}).first().click();
+  const mask=page.getByTestId('retouch-mask');
+  await mask.waitFor();
+  await page.waitForFunction(()=>{
+    const c=document.querySelector('[data-testid=retouch-photo]');
+    return c?.getContext('2d').getImageData(c.width/2,c.height/2,1,1).data[3]===255;
+  });
+  const box=await mask.boundingBox();
+  const x=box.x+box.width/2,y=box.y+box.height/2;
+  await page.keyboard.down('Alt');
+  await page.mouse.click(x-75,y);
+  await page.keyboard.up('Alt');
+  await page.mouse.click(x,y);
+  await page.getByText(/Vrstvy retuše/).click();
+  await page.getByLabel('Krytí 1',{exact:true}).selectOption('50');
+  await button('Odebrat').click();
+  await page.getByText(/Vrstvy retuše/).waitFor({state:'detached'});
+  console.log('Clone, opacity and layer removal OK');
   if(raw) {
     const before=await digest();
     // Use a clean context for RAW, independent of the prior selection.
