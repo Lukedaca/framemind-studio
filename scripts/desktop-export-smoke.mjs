@@ -89,7 +89,14 @@ try {
     page.getByTitle('Druhý monitor',{exact:true}).click()
   ]);
   assert.ok(proof,'Missing proof window');
-  await proof.waitForFunction(()=>document.querySelector('img')?.naturalWidth===128,undefined,{timeout:10000});
+  await proof.waitForFunction(()=>document.querySelector('img')?.naturalWidth===128,undefined,{timeout:15000}).catch(async error=>{
+    console.error(await proof.evaluate(()=>({
+      preview:window.__FM_PROOF__,origin:location.origin,title:document.title,
+      image:[...document.images].map(img=>[img.src.split(':')[0],img.naturalWidth,img.naturalHeight,img.complete]),
+      text:document.body.innerText.slice(0,70)
+    })));
+    throw error;
+  });
   report.previewWindow=true;
   report.batchFiles = await readdir(batch);
   assert.deepEqual(await Promise.all(originalPaths.map(hash)), hashes);

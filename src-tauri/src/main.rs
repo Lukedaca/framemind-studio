@@ -13,6 +13,8 @@ async fn proof_window(app: tauri::AppHandle) -> Result<(), String> {
         "proof",
         tauri::WebviewUrl::App("index.html".into()),
     )
+    // Match the main window origin for BroadcastChannel and local blob URLs.
+    .use_https_scheme(true)
     .title("FrameMind Studio · Preview")
     .initialization_script("window.__FM_PROOF__ = true;")
     .inner_size(1024.0, 720.0)
