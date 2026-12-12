@@ -3,25 +3,18 @@
 @tailwind components;
 @tailwind utilities;
 
-/*
-  FrameMind Studio — vizuální systém
-  - Tma je inkoustová (nádech fialovomodré z loga), ne barevná mlhovina:
-    fotograf posuzuje barvy fotky a barevné pozadí by mu je posouvalo.
-  - Značka žije v detailu: duhová vlásečnice, kovové primární tlačítko,
-    aktivní stavy. Plochy dostávají zrno a hranu, ne glow.
-*/
+/* FrameMind Studio — neutral proofing surfaces */
 
 :root {
   --fm-magenta: #b01ecb;
   --fm-blue: #2f6fe0;
   --fm-green: #1fc06b;
-  --ink-950: #07080b;
-  --ink-900: #0f0f15;
-  --ink-800: #1a1a23;
-  --ink-700: #262632;
-  --hair: rgba(255, 255, 255, 0.07);
-  --spectrum: linear-gradient(90deg, #c026ff 0%, #6a3cff 32%, #2f6fe0 58%, #13b7c9 78%, #1fc06b 100%);
-  --grain: url("data:image/svg+xml,%3Csvg viewBox='0 0 160 160' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0.55 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  --ink-950: #101113;
+  --ink-900: #191919;
+  --ink-800: #202124;
+  --ink-700: #343538;
+  --hair: #343538;
+  --spectrum: #769cff;
   color-scheme: dark;
 }
 
@@ -41,17 +34,6 @@ body {
   overflow-x: hidden;
 }
 
-/* Zrno přes celou aplikaci — sotva viditelné, bere plochám digitální plochost. */
-body::after {
-  content: '';
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  z-index: 400;
-  background-image: var(--grain);
-  opacity: 0.035;
-  mix-blend-mode: overlay;
-}
 
 /* Titulková sazba: Manrope má geometrii nápisu FrameMind z loga. Tracking
    nejvýš -0.022em — s víc se v češtině začnou srážet háčky a čárky. */
@@ -743,3 +725,42 @@ body::after {
     opacity: 0;
   }
 }
+
+/* Keep controls outside the image, including on the minimum 900 x 640 window. */
+.fm-stage,.proof { background:#191919; background-image:none }
+.fm-backdrop,.fm-stage::before,.fm-stage::after { display:none }
+.fm-glass,.fm-panel,.fm-surface,.fm-btn-ghost,.fm-btn-primary,.fm-seg,.fm-grid-steps {
+  border-radius:6px; box-shadow:none; backdrop-filter:none; background:#202124;
+  color:#e7e8eb; border:1px solid #343538;
+}
+.fm-btn-primary { background:#285abe; border-color:#4274d5; color:white }
+.fm-btn-primary:hover:not(:disabled) { background:#3469d2 }
+.fm-btn-primary:disabled { opacity:.5 }
+main :is(.rounded-2xl,.rounded-3xl,.rounded-xl),.fm-panel button { border-radius:6px }
+.proof-room { gap:8px; font-size:12px; min-width:0 }
+.proof { display:grid; grid-template-rows:auto minmax(0,1fr) auto auto }
+.proof>div:only-child { grid-row:1/-1 }
+.proof-tools,.camera,.proof-actions { display:flex; align-items:center; gap:6px; padding:5px 8px; background:#151618 }
+.proof-tools { grid-row:1; justify-content:flex-end; overflow:auto }
+.proof-tools button,.camera button { height:32px; white-space:nowrap; padding:0 9px; font-size:12px }
+.proof-photo { grid-row:2; display:flex; align-items:center; justify-content:center; container-type:size; padding:6px }
+.proof-photo img { max-height:100cqh; border-radius:0 }
+.camera { grid-row:3; justify-content:space-between; overflow:auto }
+.camera>div { border:none; background:none; padding:0; max-width:100% }
+.proof-actions { grid-row:4; border-top:1px solid #343538; flex-wrap:wrap; justify-content:center }
+.proof-actions p { font-size:12px; margin:0 }
+.proof-actions>div:first-child { min-width:160px }
+.proof-rail { width:clamp(196px,21vw,350px); display:flex; flex-direction:column; gap:8px; overflow:auto; background:#151618; padding:10px; border-left:1px solid #343538 }
+.proof-rail>div:first-child button,.proof-rail input { padding:4px 9px; background:#28292c; border-radius:4px }
+.proof-rail input { width:72px }
+.proof-rail [role=group],.proof-rail nav { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-content:start }
+.proof-rail nav { min-height:115px; gap:6px; flex:1 0 145px }
+.proof-rail nav button { border-radius:1px; width:100%; box-shadow:none; transform:none }
+.proof-rail nav [aria-current=true] { outline:2px solid #83aaff }
+.proof-rail nav img { object-fit:contain }
+.director .proof-rail nav { order:-1; flex-basis:240px }
+.director .proof-rail>div:first-child { order:-2 }
+.loupe { order:-1; font-variant-numeric:tabular-nums }
+.loupe canvas { margin-top:5px; width:100%; height:clamp(80px,15vh,190px); background:#191919 }
+@media (max-height:800px) { .director .proof-rail nav { flex-basis:135px } .proof-rail { gap:5px; padding:6px } }
+

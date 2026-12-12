@@ -7,6 +7,7 @@
 import { CRITERIA, CRITERIA_VERSION, type Criterion } from './cullingCriteria';
 
 export interface ShootCriteria {
+  moments?: (string | undefined)[];
   /** Raw criteria per photo of one shoot. */
   rows: Record<Criterion, number>[];
   /** true = picked (kept, exported, published), false = passed over, null = undecided. */
@@ -52,8 +53,16 @@ function shootPairs(shoot: ShootCriteria): [number[], number[]][] {
   const pairs: [number[], number[]][] = [];
   if (!yes.length || !no.length) return pairs;
   const step = Math.max(1, Math.floor(no.length / MAX_PAIRS_PER_PICK));
+  const local = new Map<string, number[]>();
+  if (shoot.moments) for (const j of no) {
+    const id = shoot.moments[j];
+    if (id) { const list = local.get(id) ?? []; list.push(j); local.set(id, list); }
+  }
   yes.forEach((i, a) => {
-    for (let j = a % step; j < no.length; j += step) pairs.push([z[i], z[no[j]]]);
+    const neighbours = local.get(shoot.moments?.[i] ?? '');
+    if (neighbours?.length) {
+      for (const j of neighbours.slice(0, MAX_PAIRS_PER_PICK)) pairs.push([z[i], z[j]]);
+    } else for (let j = a % step; j < no.length && j < a % step + MAX_PAIRS_PER_PICK * step; j += step) pairs.push([z[i], z[no[j]]]);
   });
   return pairs;
 }

@@ -69,7 +69,7 @@ function App() {
       if (restoredFiles.length || workspace.history.past.length || workspace.history.future.length) {
         const hasEdits = restoredFiles.some(f => f.edits && Object.entries(f.edits).some(([k, v]) => k !== 'watermark' && v !== 0 && v !== undefined));
         const needsCulling = restoredFiles.length > 1 && !hasEdits && restoredFiles.some(f => !f.culling || f.culling.analysisStatus !== 'done');
-        setView(needsCulling ? 'culling' : 'editor');
+        setView(needsCulling || (workspace.activeFileId && localStorage.getItem('fm.director') === workspace.activeFileId) ? 'culling' : 'editor');
       }
     }
     setWorkspaceReady(true);
@@ -328,6 +328,8 @@ function App() {
         return (
           <CullingView
             title={t.pipeline_step_culling}
+            resumeId={localStorage.getItem('fm.director') === activeFileId ? activeFileId : null}
+            onPosition={id => { setActiveFileId(id); localStorage.setItem('fm.director', id); }}
             onToggleSidebar={toggleSidebar}
             files={files}
             onSetFiles={setFiles}
@@ -335,6 +337,7 @@ function App() {
             onUndo={() => dispatchHistory({ type: 'UNDO' })}
             canUndo={history.past.length > 0}
             onDone={() => {
+              localStorage.removeItem('fm.director');
               setView('editor');
               setActiveAction({ action: 'base-edit', timestamp: Date.now() });
             }}

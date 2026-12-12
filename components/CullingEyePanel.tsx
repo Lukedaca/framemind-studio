@@ -1,7 +1,9 @@
 import React, { useMemo, useRef, useState } from 'react';
 import type { CullingGenre, CullingResult, UploadedFile } from '../types';
 import { CRITERIA, type Criterion } from '../utils/cullingCriteria';
-import { explain, rank, select, standardize } from '../utils/cullingProfile';
+import { explain, rank, standardize } from '../utils/cullingProfile';
+import { pairArchive } from '../utils/archive';
+import { moments, shortlist } from '../utils/moments';
 import { forgetProfile, learnShoot, loadProfile } from '../services/cullingProfileStore';
 import { CullingSession } from '../services/cullingSession';
 import { isRawFile, processRawFile } from '../utils/rawProcessor';
@@ -19,7 +21,6 @@ interface Props {
 }
 
 const criteriaOf = (result?: CullingResult) => result?.metrics.criteria?.version === 1 ? result.metrics.criteria.values as Record<Criterion, number> : undefined;
-const stem = (name: string) => name.replace(/\.[^.]+$/, '').toUpperCase();
 
 /** Automatic selection: what the profile has learned from the photographer's decisions, selecting, and learning. */
 const CullingEyePanel: React.FC<Props> = ({ files, cullingMap, genre, disabled, tr, notify, onSelection }) => {
@@ -37,19 +38,20 @@ const CullingEyePanel: React.FC<Props> = ({ files, cullingMap, genre, disabled, 
   }).length, [files, cullingMap]);
 
   const autoSelect = () => {
-    if (!learned) return;
     const rows = candidates.map(f => criteriaOf(cullingMap.get(f.id))!);
     const scores = rank(rows, learned), z = standardize(rows);
-    const chosen = select(scores, candidates.map(f => cullingMap.get(f.id)?.duplicateGroupId), Math.min(candidates.length, count ?? defaultCount));
-    onSelection(new Map(chosen.map(i => [candidates[i].id, {
-      // Only what the photo has more of and the photographer likes: the labels name the "more" side.
-      score: scores[i], why: explain(z[i], learned).filter(c => c.contribution > 0 && z[i][CRITERIA.indexOf(c.criterion)] > 0).map(c => c.criterion),
+    const groups = moments(candidates, cullingMap, new Map(candidates.map((f,i) => [f.id, scores[i]])));
+    const chosen = shortlist(groups, count ?? defaultCount);
+    const indexes = new Map(candidates.map((f,i) => [f.id, i]));
+    onSelection(new Map(chosen.map(f => indexes.get(f.id)!).map(i => [candidates[i].id, {
+      score: scores[i], why: learned ? explain(z[i], learned).filter(c => c.contribution > 0 && z[i][CRITERIA.indexOf(c.criterion)] > 0).map(c => c.criterion) : [],
     }])));
     notify(`${tr('cull_eye_selected')}: ${chosen.length}`, 'info');
   };
 
   const learnHere = () => {
-    const shoot = { rows: measured.map(f => criteriaOf(cullingMap.get(f.id))!), picked: measured.map(f => {
+    const ids = new Map(moments(measured, cullingMap).flatMap(g => g.frames.map(f => [f.id, g.frames[0].id] as const)));
+    const shoot = { moments: measured.map(f => ids.get(f.id)), rows: measured.map(f => criteriaOf(cullingMap.get(f.id))!), picked: measured.map(f => {
       const d = cullingMap.get(f.id)?.manualDecision; return d === 'keep' ? true : d === 'reject' ? false : null;
     }) };
     const next = learnShoot(genre, shoot);
@@ -58,16 +60,20 @@ const CullingEyePanel: React.FC<Props> = ({ files, cullingMap, genre, disabled, 
 
   /** A finished shoot: every original against the photos the photographer published from it. */
   const learnArchive = async (published: File[]) => {
-    const pickedNames = new Set(published.map(f => stem(f.name)));
     const sources = originals.current.filter(f => isRawFile(f) || f.type.startsWith('image/'));
-    if (!sources.length || !pickedNames.size) { notify(tr('cull_eye_archive_empty'), 'error'); return; }
+    const output = published.filter(f => f.type.startsWith('image/') || isRawFile(f));
+    const pairs = pairArchive(sources.map(f => f.name), output.map(f => f.name));
+    if (!pairs.selected.size || pairs.ambiguous || pairs.unresolved) {
+      originals.current = [];
+      notify(tr('cull_eye_archive_empty') + ' (' + pairs.selected.size + '/' + output.length + ')', 'error'); return;
+    }
     const session = new CullingSession(), rows: Record<Criterion, number>[] = [], picked: boolean[] = [];
     try {
       for (const [i, file] of sources.entries()) {
         setBusy(`${tr('cull_eye_archive_progress')} ${i + 1} / ${sources.length}`);
         try {
           const image = isRawFile(file) ? await processRawFile(file) : file;
-          rows.push(await session.criteria(image)); picked.push(pickedNames.has(stem(file.name)));
+          rows.push(await session.criteria(image)); picked.push(pairs.selected.has(i));
         } catch { /* unreadable file: skip it, the rest still teaches */ }
       }
       const next = learnShoot(genre, { rows, picked });
@@ -90,7 +96,7 @@ const CullingEyePanel: React.FC<Props> = ({ files, cullingMap, genre, disabled, 
       <input type="number" min={1} max={Math.max(1, candidates.length)} value={count ?? defaultCount} aria-label={tr('cull_eye_count')}
         onChange={e => setCount(Math.max(1, Number(e.target.value) || 1))}
         className="w-16 bg-elevated border border-border-subtle rounded-lg px-2 py-1.5 text-xs text-white" />
-      <button disabled={disabled || !!busy || !learned || !candidates.length} onClick={autoSelect}
+      <button disabled={disabled || !!busy || !candidates.length} onClick={autoSelect}
         className="flex-1 py-2 rounded-xl bg-fm-blue text-white text-xs font-bold disabled:opacity-40">{tr('cull_eye_select')}</button>
     </div>
     <button disabled={disabled || !!busy || !decided} onClick={learnHere}
