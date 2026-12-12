@@ -24,6 +24,8 @@ export default defineConfig(() => {
         }
       },
       build: {
+        // WebView2 CSP permits fonts from local files, including small subsets.
+        assetsInlineLimit: 0,
         sourcemap: false,
         rollupOptions: {
           output: {

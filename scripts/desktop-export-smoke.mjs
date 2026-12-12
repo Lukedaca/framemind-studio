@@ -69,11 +69,28 @@ try {
   assert.equal(pngBytes.readUInt32BE(16), 128); assert.equal(pngBytes.readUInt32BE(20), 96);
   report.pngDimensions = [128, 96];
 
+  await page.getByText(/^Další výstupy dávky/).click();
+  await page.getByRole('checkbox',{name:/^Web · JPEG/}).check();
+  await page.getByRole('checkbox',{name:/^Kontaktní arch/}).check();
+  const preexisting = new URL('edited_IMG_9001.png',batch);
+  await writeFile(preexisting,'preserve');
   const saveBatch=page.getByRole('button',{name:'Uložit vše do složky (2)',exact:true});
   await saveBatch.waitFor();
   await Promise.all([reply('directory',fileURLToPath(batch)),saveBatch.click()]);
-  await waitFile(fileURLToPath(new URL('edited_IMG_9001.png', batch)));
-  await waitFile(fileURLToPath(new URL('edited_IMG_9002.png', batch)));
+  await waitFile(fileURLToPath(new URL('edited_IMG_9001_2.png',batch)));
+  await waitFile(fileURLToPath(new URL('edited_IMG_9002.png',batch)));
+  assert.equal(await readFile(preexisting,'utf8'),'preserve');
+  for(const name of ['Web_edited_IMG_9001.jpg','Web_edited_IMG_9002.jpg','Contact_1.jpg']){
+    const bytes=await waitFile(fileURLToPath(new URL(name,batch)));
+    assert.deepEqual([...bytes.subarray(0,3)],[255,216,255]);
+  }
+  const [proof]=await Promise.all([
+    context.waitForEvent('page',{timeout:12000}),
+    page.getByTitle('Druhý monitor',{exact:true}).click()
+  ]);
+  assert.ok(proof,'Missing proof window');
+  await proof.waitForFunction(()=>document.querySelector('img')?.naturalWidth===128,undefined,{timeout:10000});
+  report.previewWindow=true;
   report.batchFiles = await readdir(batch);
   assert.deepEqual(await Promise.all(originalPaths.map(hash)), hashes);
   report.originalsUnchanged = true;
