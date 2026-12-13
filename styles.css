@@ -754,7 +754,7 @@ main :is(.rounded-2xl,.rounded-3xl,.rounded-xl),.fm-panel button { border-radius
 .proof-rail>div:first-child button,.proof-rail input { padding:4px 9px; background:#28292c; border-radius:4px }
 .proof-rail input { width:72px }
 .proof-rail [role=group],.proof-rail nav { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-content:start }
-.proof-rail nav { min-height:115px; gap:6px; flex:1 0 145px }
+.proof-rail nav { grid-auto-rows:max-content; min-height:115px; gap:6px; flex:1 0 145px }
 .proof-rail nav button { border-radius:1px; width:100%; box-shadow:none; transform:none }
 .proof-rail nav [aria-current=true] { outline:2px solid #83aaff }
 .proof-rail nav img { object-fit:contain }
