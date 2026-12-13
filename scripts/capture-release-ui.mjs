@@ -79,7 +79,15 @@ try {
   await capture('home');
   await page.getByRole('button', { name: 'Úpravy 03', exact: true }).click();
   await page.getByRole('slider').first().waitFor();
-  await page.getByText('Uloženo lokálně', { exact: true }).waitFor(); await capture('edit');
+  await page.getByText('Uloženo lokálně', { exact: true }).waitFor();
+  // The histogram worker can finish after the editor controls become visible.
+  await page.waitForFunction(() => {
+    const canvas = document.querySelector('canvas[width="280"][height="100"]');
+    if (!canvas) return false;
+    const pixels = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+    return pixels.some((value, i) => i % 4 === 3 && value > 0);
+  }, undefined, { timeout: 15000 });
+  await capture('edit');
   await page.getByRole('button', { name: 'Retuš 04', exact: true }).click();
   await page.getByRole('heading', { name: 'Retuš štětcem', exact: true }).waitFor(); await capture('retouch');
   await page.getByRole('button', { name: 'Export 05', exact: true }).click();
