@@ -83,6 +83,7 @@ const CanvasViewport = forwardRef<CanvasViewportHandle, CanvasViewportProps>(
     const panRef = useRef<{ pointerId: number; x: number; y: number } | null>(null);
     const spaceHeldRef = useRef(false);
     const sampleSourceRef = useRef<{ x: number; y: number } | null>(null);
+    const hover=useRef<{x:number;y:number;r:number}|null>(null);
     const sampleStrokeRef = useRef<SampleStroke | undefined>(undefined);
 
     const maskScale = () => {
@@ -163,6 +164,13 @@ const CanvasViewport = forwardRef<CanvasViewportHandle, CanvasViewportProps>(
       ctx.scale(t.scale, t.scale);
       if ((activeTool === 'clone' || activeTool === 'heal') && sampleSourceRef.current) {
         const point = sampleSourceRef.current, radius = 9 / t.scale;
+        const target=hover.current;
+        if(target && !drawingRef.current) {
+          ctx.save();ctx.globalAlpha=.72;
+          ctx.beginPath();ctx.arc(target.x,target.y,target.r,0,Math.PI*2);ctx.clip();
+          ctx.drawImage(img,target.x-point.x,target.y-point.y);
+          ctx.restore();
+        }
         ctx.strokeStyle = '#35df95'; ctx.lineWidth = 1.5 / t.scale;
         ctx.beginPath(); ctx.arc(point.x, point.y, radius, 0, Math.PI * 2);
         ctx.moveTo(point.x - radius * 1.5, point.y); ctx.lineTo(point.x + radius * 1.5, point.y);
@@ -381,7 +389,7 @@ const CanvasViewport = forwardRef<CanvasViewportHandle, CanvasViewportProps>(
       if (activeTool === 'clone' || activeTool === 'heal') {
         const image = imageRef.current;
         if (!image || ip.x < 0 || ip.y < 0 || ip.x >= widthOf(image) || ip.y >= heightOf(image)) return;
-        if (e.altKey) { sampleSourceRef.current = ip; render(); return; }
+        if (e.altKey) { hover.current=null; sampleSourceRef.current = ip; render(); return; }
         if (!sampleSourceRef.current) return;
         sampleStrokeRef.current = { source: sampleSourceRef.current, target: ip };
       } else sampleStrokeRef.current = undefined;
@@ -408,6 +416,10 @@ const CanvasViewport = forwardRef<CanvasViewportHandle, CanvasViewportProps>(
         panRef.current = { pointerId: e.pointerId, ...p };
         render();
         return;
+      }
+      if (!drawingRef.current && sampleSourceRef.current && (activeTool==='clone'||activeTool==='heal')) {
+        hover.current={...screenToImage(p.x,p.y),r:brushSize/(2*transformRef.current.scale)};
+        render();
       }
       const drawing = drawingRef.current;
       if (drawing?.pointerId === e.pointerId) {
@@ -499,7 +511,7 @@ const CanvasViewport = forwardRef<CanvasViewportHandle, CanvasViewportProps>(
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}
           onPointerCancel={onPointerUp}
-          onPointerLeave={() => { if (cursorRef.current) cursorRef.current.style.display = 'none'; }}
+          onPointerLeave={() => { if(hover.current){hover.current=null;render();} if (cursorRef.current) cursorRef.current.style.display = 'none'; }}
           onDoubleClick={() => activeTool === 'none' && fitToScreen()}
         />
 

@@ -13,6 +13,8 @@ export default defineConfig(() => {
       preview: {
         host: '127.0.0.1',
       },
+      optimizeDeps: { exclude: ['libraw-wasm'] },
+      worker: { format: 'es' as const },
       plugins: [
         react(),
       ],
@@ -22,6 +24,8 @@ export default defineConfig(() => {
         }
       },
       build: {
+        // WebView2 CSP permits fonts from local files, including small subsets.
+        assetsInlineLimit: 0,
         sourcemap: false,
         rollupOptions: {
           output: {

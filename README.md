@@ -7,6 +7,10 @@
 </div>
 
 FrameMind Studio je open-source aplikace pro lokální provoz na vlastním počítači.
+Vývojová větev 0.2.0 přidává [Director, temnou komoru, vrstvy retuše a dávkový export](docs/releases/unreleased.md).
+Import a culling používají vložený JPEG. V editoru lze u podporovaných RAW souborů
+samostatně vyvolat originál přes LibRaw do 8bitové pracovní kopie sRGB.
+Popis zveřejněné verze 0.1.9 a její historická měření níže se vztahují k původnímu výběru.
 GitHub slouží pro zdrojový kód, zálohu a příspěvky; aplikaci nikam nenasazujeme.
 Autorem a správcem je [Lukáš Drštička (Lukedaca)](https://github.com/Lukedaca).
 

@@ -21,7 +21,7 @@ const page = context.pages().find(page => page.url().startsWith('https://tauri.l
 assert.ok(page, 'No FrameMind Studio WebView found');
 const errors = [];
 page.on('pageerror', error => errors.push(error.message));
-page.on('console', message => { if (message.type() === 'error' && message.text().includes('Export failed:')) errors.push(message.text()); });
+page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
 const report = {};
 const waitFile = async path => {
   await page.waitForFunction(() => !document.body.innerText.includes('Exportuji dávku...'));
@@ -48,30 +48,63 @@ try {
   await page.getByRole('button', { name: 'Export 05', exact: true }).click();
   const saveAs = page.getByRole('button', { name: 'Uložit jako...', exact: true });
   await saveAs.waitFor();
-  const dismiss = reply('dismiss'); await saveAs.click(); await dismiss;
+  await Promise.all([reply('dismiss'),saveAs.click()]);
   await page.waitForFunction(() => [...document.querySelectorAll('button')].some(button => button.textContent.trim() === 'Uložit jako...' && !button.disabled));
   assert.deepEqual((await readdir(output)).sort(), ['IMG_9001.jpg', 'IMG_9002.jpg', 'batch']);
   report.cancelledSave = true;
 
   const jpegPath = fileURLToPath(new URL('saved.jpg', output));
-  const saveJpeg = reply('save', jpegPath); await saveAs.click(); await saveJpeg;
+  await Promise.all([reply('save',jpegPath),saveAs.click()]);
   const jpegBytes = await waitFile(jpegPath);
   assert.deepEqual([...jpegBytes.subarray(0, 3)], [255, 216, 255]);
   report.jpegBytes = jpegBytes.length;
 
   await page.getByRole('radio', { name: 'PNG', exact: true }).click();
   const pngPath = fileURLToPath(new URL('saved.png', output));
-  const savePng = reply('save', pngPath);
-  await page.getByRole('button', { name: 'Stáhnout obrázek', exact: true }).click(); await savePng;
+  const pngButton=page.getByRole('button',{name:'Uložit obrázek',exact:true});
+  await pngButton.waitFor();
+  await Promise.all([reply('save',pngPath),pngButton.click()]);
   const pngBytes = await waitFile(pngPath);
   assert.deepEqual([...pngBytes.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10]);
   assert.equal(pngBytes.readUInt32BE(16), 128); assert.equal(pngBytes.readUInt32BE(20), 96);
   report.pngDimensions = [128, 96];
 
-  const saveBatch = reply('directory', fileURLToPath(batch));
-  await page.getByRole('button', { name: 'Uložit vše do složky (2)', exact: true }).click(); await saveBatch;
-  await waitFile(fileURLToPath(new URL('edited_IMG_9001.png', batch)));
-  await waitFile(fileURLToPath(new URL('edited_IMG_9002.png', batch)));
+  await page.getByText(/^Další výstupy dávky/).click();
+  await page.getByRole('checkbox',{name:/^Web · JPEG/}).check();
+  await page.getByRole('checkbox',{name:/^Kontaktní arch/}).check();
+  const preexisting = new URL('edited_IMG_9001.png',batch);
+  await writeFile(preexisting,'preserve');
+  const saveBatch=page.getByRole('button',{name:'Uložit vše do složky (2)',exact:true});
+  await saveBatch.waitFor();
+  await Promise.all([reply('directory',fileURLToPath(batch)),saveBatch.click()]);
+  await waitFile(fileURLToPath(new URL('edited_IMG_9001_2.png',batch)));
+  await waitFile(fileURLToPath(new URL('edited_IMG_9002.png',batch)));
+  assert.equal(await readFile(preexisting,'utf8'),'preserve');
+  for(const name of ['Web_edited_IMG_9001.jpg','Web_edited_IMG_9002.jpg','Contact_1.jpg']){
+    const bytes=await waitFile(fileURLToPath(new URL(name,batch)));
+    assert.deepEqual([...bytes.subarray(0,3)],[255,216,255]);
+  }
+  const [proof]=await Promise.all([
+    context.waitForEvent('page',{timeout:12000}),
+    page.getByTitle('Druhý monitor',{exact:true}).click()
+  ]);
+  assert.ok(proof,'Missing proof window');
+  await proof.waitForFunction(()=>{
+    const img=document.querySelector('img');
+    return img?.complete && img.naturalWidth===128 && img.naturalHeight===96;
+  },undefined,{timeout:15000}).catch(async error=>{
+    console.error(await proof.evaluate(()=>({
+      preview:window.__FM_PROOF__,origin:location.origin,title:document.title,
+      image:[...document.images].map(img=>[img.src.split(':')[0],img.naturalWidth,img.naturalHeight,img.complete]),
+      text:document.body.innerText.slice(0,70)
+    })));
+    throw error;
+  });
+  assert.equal(new URL(proof.url()).origin,new URL(page.url()).origin);
+  const image=proof.locator('img');
+  assert.ok(await image.isVisible());
+  report.previewDimensions=await image.evaluate(img=>[img.naturalWidth,img.naturalHeight]);
+  report.previewWindow=true;
   report.batchFiles = await readdir(batch);
   assert.deepEqual(await Promise.all(originalPaths.map(hash)), hashes);
   report.originalsUnchanged = true;

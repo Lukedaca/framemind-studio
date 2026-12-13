@@ -7,6 +7,7 @@ export interface PreviewRequest {
   sourceKey: string;
   file: File;
   edits: ManualEdits;
+  zebra?:boolean;
 }
 
 export type PreviewResponse = { id: number; blob?: Blob; error?: string };

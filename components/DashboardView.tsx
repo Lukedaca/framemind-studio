@@ -42,12 +42,13 @@ const DashboardView: React.FC<DashboardViewProps> = ({ onNavigate, onToggleSideb
       <div className="fm-page">
         <h1 className="font-display text-[clamp(30px,3vw,44px)] text-ink-50">{t.nav_overview}</h1>
         <section className={`mt-7 grid gap-5 ${fileCount ? 'xl:grid-cols-[1.65fr_1fr]' : ''}`}>
-          {fileCount > 0 && <div className="fm-surface relative grid gap-6 overflow-hidden rounded-[22px] p-7 sm:grid-cols-[1fr_1.25fr]">
-            <div className="fm-hairline absolute inset-x-0 top-0" aria-hidden />
-            <div className="relative min-h-[188px]" aria-hidden>
-              {files.slice(0, 3).map((file, index) => <img key={file.id} src={file.previewUrl} alt=""
-                className="absolute top-4 h-[148px] w-[76%] rounded-xl border border-white/15 object-cover shadow-2xl"
-                style={{ left: index * 10 + '%', transform: `rotate(${(index - 1) * 8}deg) translateY(${index * 5}px)` }} />)}
+          {fileCount > 0 && <div className="fm-surface grid gap-5 overflow-hidden p-4">
+            <div className="grid grid-cols-[3fr_1fr] gap-1 bg-black" aria-hidden>
+              <img src={files.find(f=>f.culling?.manualDecision==='keep')?.previewUrl ?? files[0].previewUrl}
+                className="h-[clamp(195px,31vh,400px)] w-full object-contain" alt=""/>
+              <div className="grid grid-rows-3 gap-1 h-[clamp(195px,31vh,400px)]">
+                {files.slice(1,4).map(file=><img key={file.id} className="h-full w-full object-cover" src={file.previewUrl} alt=""/>)}
+              </div>
             </div>
             <div className="flex flex-col items-start justify-center">
               <div className="flex items-center gap-2.5">

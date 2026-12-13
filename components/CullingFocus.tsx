@@ -8,9 +8,20 @@ export const FOCUS_COLORS: Record<CullingDecision, string> = { keep: '#2fd17d', 
 const KEYS: Record<CullingDecision, string> = { keep: 'K', review: 'R', reject: 'X' };
 const DECISIONS: CullingDecision[] = ['keep', 'review', 'reject'];
 
-export type FocusFilter = 'all' | 'review' | 'reject' | 'keep' | 'undecided';
+export type FocusFilter = 'all' | 'review' | 'reject' | 'keep' | 'undecided' | 'picks';
 
 interface CullingFocusProps {
+  cs: boolean;
+  director: boolean;
+  moment?: import('../utils/moments').Moment;
+  position: number;
+  total: number;
+  covered: number;
+  jump: (offset:number)=>void;
+  pending:number;
+  revisit:()=>void;
+  approved: number;
+  onApproved: ()=>void;
   files: UploadedFile[];
   visibleFiles: UploadedFile[];
   results: Map<string, CullingResult>;
@@ -94,8 +105,11 @@ function explain(result: CullingResult | undefined, target: CullingOutputTarget,
 const CullingFocus: React.FC<CullingFocusProps> = props => {
   const { files, visibleFiles, results, currentId, target, filter, onFilterChange, seriesMembers, busy, finished, showMap, onToggleMap, showShortcuts, onToggleShortcuts, tr } = props;
   const queueRef = useRef<HTMLElement>(null);
-  const [filterPopoverOpen] = useState(false);
-  void filterPopoverOpen;
+  const { director, moment, cs } = props;
+  const [goal, setGoal] = useState(()=>Number(localStorage.getItem('fm.goal')) || Math.max(1,Math.round(files.length*.15)));
+  const [point,setPoint] = useState<{x:number;y:number}>();
+  const image = useRef<HTMLImageElement>(null);
+  const detail = useRef<HTMLCanvasElement>(null);
   const queueFiles = visibleFiles;
   const index = Math.max(0, queueFiles.findIndex(file => file.id === currentId));
   const file = queueFiles[index];
@@ -113,6 +127,16 @@ const CullingFocus: React.FC<CullingFocusProps> = props => {
     ? tr('cull_focus_sharp_full') : tr('cull_focus_sharp_to').replace('{px}', verdict.sharpUpTo.toLocaleString('cs-CZ'));
   const exifLabel = formatExifStrip(result?.exif);
   const seriesIndex = file && seriesMembers.length > 1 ? seriesMembers.findIndex(m => m.id === file.id) + 1 : 0;
+  const draw = () => {
+    const canvas=detail.current, img=image.current;
+    if (!canvas || !img?.naturalWidth) return;
+    const region=result?.focusRegion;
+    const p=point ?? (region ? {x:region.x+region.width/2,y:region.y+region.height/2} : optics?.focus) ?? {x:.5,y:.5};
+    canvas.width=canvas.clientWidth; canvas.height=canvas.clientHeight;
+    canvas.getContext('2d')?.drawImage(img,Math.round(canvas.width/2-p.x*img.naturalWidth),Math.round(canvas.height/2-p.y*img.naturalHeight));
+  };
+  useEffect(()=>{setPoint(undefined);},[currentId]);
+  useEffect(()=>{draw(); window.addEventListener('resize',draw); return ()=>window.removeEventListener('resize',draw);});
 
   useEffect(() => {
     if (!currentId) return;
@@ -147,12 +171,12 @@ const CullingFocus: React.FC<CullingFocusProps> = props => {
     { value: 'reject', label: tr('cull_decision_reject'), count: countByDecision.reject, color: FOCUS_COLORS.reject },
     { value: 'keep', label: tr('cull_decision_keep'), count: countByDecision.keep, color: FOCUS_COLORS.keep },
     { value: 'undecided', label: tr('cull_focus_filter_undecided'), count: undecidedCount },
+    { value:'picks', label:'★ '+tr('cull_eye_title'), count:files.filter(f=>results.get(f.id)?.eyePick && getEffectiveDecision(results.get(f.id))!=='reject').length },
   ];
 
   return (
-    <div className="flex min-h-0 flex-1 gap-4 max-md:flex-col">
-      {/* Fotka přes celou plochu, kolem její rozostřená kopie */}
-      <section aria-label={file?.file.name ?? tr('cull_title')} className="fm-stage-frame relative min-h-[420px] flex-1 overflow-hidden rounded-[22px] bg-black">
+    <div className={'proof-room flex min-h-0 flex-1 '+(director?'director':'')}>
+      <section aria-label={file?.file.name ?? tr('cull_title')} className="proof relative min-w-0 flex-1 overflow-hidden">
         {!file ? (
           <div className="flex h-full flex-col items-center justify-center gap-4 p-8 text-center">
             <p className="font-display text-2xl text-ink-100">{tr('cull_focus_empty_filter')}</p>
@@ -163,16 +187,17 @@ const CullingFocus: React.FC<CullingFocusProps> = props => {
           </div>
         ) : (
           <>
-            <img src={file.originalPreviewUrl} alt="" aria-hidden className="fm-backdrop" draggable={false} />
-            <div className="absolute inset-x-0 top-0 bottom-[132px] flex items-center justify-center p-6 max-md:bottom-[220px]">
+            <div className="proof-photo">
               <div className="relative max-h-full max-w-full">
-                <img
+                <img key={file.id} ref={image} onLoad={draw}
+                  onPointerMove={e=>{ if (!director) return; const b=e.currentTarget.getBoundingClientRect();
+                    setPoint({x:(e.clientX-b.x)/b.width,y:(e.clientY-b.y)/b.height}); }}
                   src={file.originalPreviewUrl}
                   alt={file.file.name}
                   draggable={false}
                   onClick={() => { if (!busy) props.onInspect(file.id); }}
                   title={tr('cull_focus_detail') + ' (Z)'}
-                  className="block max-h-[calc(100dvh-330px)] max-w-full cursor-zoom-in rounded-xl object-contain shadow-[0_30px_80px_-20px_rgba(0,0,0,0.9)] transition-[filter] duration-200"
+                  className="block max-w-full cursor-zoom-in object-contain"
                   style={{ filter: showMap && optics ? 'brightness(.45) saturate(.5)' : undefined }}
                 />
                 {showMap && optics && (
@@ -187,7 +212,7 @@ const CullingFocus: React.FC<CullingFocusProps> = props => {
               </div>
             </div>
 
-            <div className="absolute left-4 top-4 flex max-w-[58%] flex-wrap items-center gap-2">
+            <div className="camera">
               <div className="fm-glass flex max-w-full flex-wrap items-center gap-x-2.5 gap-y-0.5 rounded-xl px-3.5 py-2 text-[12px]">
                 <span className="truncate font-mono text-ink-100">{file.file.name}</span>
                 {sharpLabel && <span className="text-ink-300">· {sharpLabel}</span>}
@@ -208,7 +233,7 @@ const CullingFocus: React.FC<CullingFocusProps> = props => {
               )}
             </div>
 
-            <div className="absolute right-4 top-4 flex flex-wrap justify-end gap-2">
+            <div className="proof-tools">
               {optics && <button className="fm-glass inline-flex h-10 items-center gap-2 rounded-xl px-3.5 text-[13px] font-semibold text-ink-50" aria-pressed={showMap} onClick={onToggleMap} title="M">
                 <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden><circle cx="12" cy="12" r="3" /><path d="M12 2v3M12 19v3M2 12h3M19 12h3" /></svg>
                 {showMap ? tr('cull_focus_hide_map') : tr('cull_focus_where_sharp')}
@@ -226,7 +251,7 @@ const CullingFocus: React.FC<CullingFocusProps> = props => {
               >
                 ?
               </button>
-              {props.onContinue && (
+              {!director && props.onContinue && (
                 <button
                   type="button"
                   disabled={busy}
@@ -264,8 +289,7 @@ const CullingFocus: React.FC<CullingFocusProps> = props => {
             )}
 
             {/* Rozhodovací panel */}
-            <div className="fm-glass absolute bottom-5 left-1/2 flex w-[min(880px,calc(100%-32px))] -translate-x-1/2 items-center gap-5 overflow-hidden rounded-[20px] py-4 pl-6 pr-4 max-md:flex-col max-md:items-stretch">
-              <div className="fm-hairline absolute inset-x-0 top-0" aria-hidden />
+            <div className="proof-actions">
               <div className="min-w-0 flex-1">
                 <p className="text-[11px] font-medium uppercase tracking-wider text-ink-400">{result?.manualDecision ? tr('cull_focus_your_choice') : tr('cull_focus_suggests')}</p>
                 <p className="mt-0.5 font-display text-[21px] leading-tight" style={{ color: effective ? FOCUS_COLORS[effective] : undefined }}>
@@ -279,9 +303,8 @@ const CullingFocus: React.FC<CullingFocusProps> = props => {
                   return (
                     <button key={d} disabled={busy || !result} onClick={() => props.onDecide(file.id, d)}
                       aria-pressed={result?.manualDecision === d}
-                      className="flex min-h-[58px] min-w-[118px] flex-col items-center justify-center gap-1 rounded-[14px] border border-white/10 px-4 font-display text-[15px] transition-transform hover:-translate-y-0.5 disabled:opacity-40 max-md:min-w-0 max-md:flex-1"
-                      style={{ color: FOCUS_COLORS[d], background: hinted ? `color-mix(in srgb, ${FOCUS_COLORS[d]} 12%, transparent)` : 'rgba(255,255,255,.03)',
-                        boxShadow: hinted ? `0 0 0 1.5px ${FOCUS_COLORS[d]}, 0 0 28px -8px ${FOCUS_COLORS[d]}` : undefined }}>
+                      className="flex items-center justify-center gap-2 rounded border border-white/10 px-2 py-2 text-[13px]"
+                      style={{color:FOCUS_COLORS[d],background: hinted ? 'rgba(255,255,255,.07)' : undefined}}>
                       <span>{tr('cull_decision_' + d)}</span>
                       <span className="flex items-center gap-1 font-sans text-[10.5px] font-medium text-ink-400">
                         <span className="sr-only">{tr('cull_focus_key')} </span>
@@ -301,7 +324,21 @@ const CullingFocus: React.FC<CullingFocusProps> = props => {
       </section>
 
       {/* Pravý sloupec: filtr fronty + samotná fronta fotek */}
-      <div className="flex w-[144px] flex-shrink-0 flex-col gap-2 max-md:w-full">
+      <div className="proof-rail custom-scrollbar">
+        {director && <>
+          <div className="flex items-center justify-between"><button disabled={props.position<=0} onClick={()=>props.jump(-1)}>↑</button>
+            <b>Moment {props.position+1} / {props.total}</b><button disabled={props.position+1>=props.total} onClick={()=>props.jump(1)}>↓</button></div>
+          <label>{cs?'Vybráno':'Selected'} {props.approved} / <input type="number" min={1} value={goal}
+            onChange={e=>{const n=Math.max(1,Math.floor(+e.target.value));setGoal(n);localStorage.setItem('fm.goal',String(n));}}/></label>
+          <span>{cs?'Zastoupené momenty':'Moments covered'} · {props.covered} / {props.total}</span>
+          <button className="fm-btn-ghost" onClick={props.revisit} disabled={!props.pending}>
+            {cs?'Bez rozhodnutí':'Unresolved'} · {props.pending}</button>
+          <button className="fm-btn-primary" disabled={!props.approved} onClick={props.onApproved}>{cs?'Upravit vybrané':'Edit selected'} ({props.approved}) →</button>
+          {moment && <p>{!result || result.analysisStatus!=='done'||result.decision==='review' ? (cs?'Prověřit detail':'Check detail') :
+            moment.frames.length===1 ? (cs?'Samostatný záběr':'Single frame') :
+            moment.gap<5 ? (cs?'Vyrovnané záběry':'Close scores') :
+            (cs?'Technický tip č. ':'Technical pick #')+(moment.frames.indexOf(moment.best)+1)}</p>}
+        </>}
         <div className="space-y-1.5 rounded-2xl border border-hairline bg-ink-900/70 p-2.5">
           <div>
             <p className="font-display text-[15px] text-ink-50">{decided} <span className="font-sans text-[12px] font-medium text-ink-400">/ {files.length}</span></p>
@@ -332,7 +369,7 @@ const CullingFocus: React.FC<CullingFocusProps> = props => {
         </div>
 
         <nav ref={queueRef} aria-label={tr('cull_focus_queue')} className="custom-scrollbar flex flex-1 flex-col gap-2.5 overflow-y-auto p-1 max-md:flex-row max-md:overflow-x-auto">
-          {queueFiles.map(f => {
+          {(director && moment ? moment.frames.filter(f=>queueFiles.includes(f)) : queueFiles).map(f => {
             const r = results.get(f.id), d = getEffectiveDecision(r), current = f.id === currentId;
             return (
               <button key={f.id} data-queue-id={f.id} onClick={() => props.onSelect(f.id)} aria-current={current ? 'true' : undefined}
@@ -340,12 +377,14 @@ const CullingFocus: React.FC<CullingFocusProps> = props => {
                 className={`relative aspect-[3/2] w-full flex-shrink-0 overflow-hidden rounded-[9px] bg-black transition-transform hover:-translate-x-0.5 max-md:w-[100px] ${current ? 'shadow-[0_0_0_2px_#07080b,0_0_0_4px_#ffffff]' : ''}`}
                 style={{ opacity: r?.manualDecision && !current ? 0.5 : 1 }}>
                 <img src={f.originalPreviewUrl} alt="" className="h-full w-full object-cover" loading="lazy" draggable={false} />
-                {r?.duplicateGroupId && <span className="absolute left-1.5 top-1.5 rounded bg-black/75 px-1 py-0.5 font-mono text-[9px] font-bold text-sky-200">{tr('cull_series')}</span>}
+                {!director && r?.duplicateGroupId && <span className="absolute left-1.5 top-1.5 rounded bg-black/75 px-1 py-0.5 font-mono text-[9px] font-bold text-sky-200">{tr('cull_series')}</span>}
+                {r?.eyePick && <span className="absolute left-1 top-1 bg-black/70 px-1 text-sky-200">★</span>}
                 <span className="absolute bottom-1.5 right-1.5 h-2.5 w-2.5 rounded-full shadow-[0_0_0_2px_rgba(7,8,11,0.8)]" style={{ background: d ? FOCUS_COLORS[d] : 'rgba(255,255,255,.25)' }} />
               </button>
             );
           })}
         </nav>
+        {director && file && <div className="loupe">Detail 1:1 {file.cullingSource==='embedded-jpeg-preview'?' · JPEG':''}<canvas ref={detail}/></div>}
       </div>
     </div>
   );

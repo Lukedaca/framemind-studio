@@ -69,7 +69,7 @@ function App() {
       if (restoredFiles.length || workspace.history.past.length || workspace.history.future.length) {
         const hasEdits = restoredFiles.some(f => f.edits && Object.entries(f.edits).some(([k, v]) => k !== 'watermark' && v !== 0 && v !== undefined));
         const needsCulling = restoredFiles.length > 1 && !hasEdits && restoredFiles.some(f => !f.culling || f.culling.analysisStatus !== 'done');
-        setView(needsCulling ? 'culling' : 'editor');
+        setView(needsCulling || (workspace.activeFileId && localStorage.getItem('fm.director') === workspace.activeFileId) ? 'culling' : 'editor');
       }
     }
     setWorkspaceReady(true);
@@ -257,6 +257,7 @@ function App() {
     if (newView === 'dashboard' || newView === 'upload' || newView === 'editor' || newView === 'culling') {
       if (window.location.pathname !== '/') push('/');
     }
+    if(newView==='editor') localStorage.removeItem('fm.director');
     setView(newView);
     setActiveAction(action ? { action, timestamp: Date.now() } : null);
   }, [addNotification, t.editor_no_image, projects, setCurrentProject, loadProjectWorkspace]);
@@ -328,6 +329,8 @@ function App() {
         return (
           <CullingView
             title={t.pipeline_step_culling}
+            resumeId={localStorage.getItem('fm.director') === activeFileId ? activeFileId : null}
+            onPosition={id => { setActiveFileId(id); localStorage.setItem('fm.director', id); }}
             onToggleSidebar={toggleSidebar}
             files={files}
             onSetFiles={setFiles}
@@ -335,6 +338,7 @@ function App() {
             onUndo={() => dispatchHistory({ type: 'UNDO' })}
             canUndo={history.past.length > 0}
             onDone={() => {
+              localStorage.removeItem('fm.director');
               setView('editor');
               setActiveAction({ action: 'base-edit', timestamp: Date.now() });
             }}
@@ -403,7 +407,7 @@ function App() {
   }
 
   return (
-    <div className="flex h-[100dvh] w-screen overflow-hidden font-sans">
+    <div className={'flex h-[100dvh] w-screen overflow-hidden font-sans '+(view==='editor'||view==='culling'?'studio-active':'')}>
       <Sidebar
         isOpen={isSidebarOpen}
         onClose={() => setIsSidebarOpen(false)}
@@ -420,7 +424,7 @@ function App() {
         <Suspense fallback={<Loading />}>{renderView()}</Suspense>
       </main>
 
-      <div className="pointer-events-none fixed right-4 top-[84px] z-[250] w-[calc(100%-2rem)] max-w-sm space-y-2" aria-live="polite">
+      <div className="pointer-events-none fixed left-3 bottom-3 z-[250] w-[calc(100%-2rem)] max-w-sm space-y-2" aria-live="polite">
         {notifications.map((n) => (
           <div
             key={n.id}

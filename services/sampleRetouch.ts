@@ -6,7 +6,7 @@ const make = (width: number, height: number) => { const c = document.createEleme
 
 /** Copy real source texture; healing transfers its high frequencies onto the local tone. */
 export function sampleRetouch(source: HTMLCanvasElement, mask: HTMLCanvasElement, stroke: SampleStroke,
-  heal: boolean, strength: number): SamplePatch | null {
+  heal: boolean, strength: number, perspective=0): SamplePatch | null {
   const started = performance.now();
   const rgba = mask.getContext('2d')!.getImageData(0, 0, mask.width, mask.height).data;
   const alpha = new Uint8Array(mask.width * mask.height);
@@ -26,7 +26,16 @@ export function sampleRetouch(source: HTMLCanvasElement, mask: HTMLCanvasElement
   const left = Math.max(0, -dx, x - pad), top = Math.max(0, -dy, y - pad);
   const r = Math.min(source.width, source.width - dx, right + pad), b = Math.min(source.height, source.height - dy, bottom + pad);
   const donor = make(r - left, b - top), donorCtx = donor.getContext('2d')!;
-  donorCtx.drawImage(source, left + dx, top + dy, donor.width, donor.height, 0, 0, donor.width, donor.height);
+  if(!perspective) donorCtx.drawImage(source, left + dx, top + dy, donor.width, donor.height, 0, 0, donor.width, donor.height);
+  else {
+    // Row-wise foreshortening around the chosen source. Clamp at the source edge.
+    for(let row=0;row<donor.height;row++){
+      const factor=1+perspective*.01*(row/donor.height-.5);
+      const span=Math.min(source.width, donor.width*factor);
+      const start=Math.max(0,Math.min(source.width-span, left+dx+(donor.width-span)/2));
+      donorCtx.drawImage(source,start,top+dy+row,span,1,0,row,donor.width,1);
+    }
+  }
   const layer = make(width, height), ctx = layer.getContext('2d')!;
   ctx.drawImage(donor, x - left, y - top, width, height, 0, 0, width, height);
   if (heal) {
