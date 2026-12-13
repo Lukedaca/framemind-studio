@@ -7,11 +7,14 @@
 </div>
 
 FrameMind Studio je open-source aplikace pro lokální provoz na vlastním počítači.
-Vývojová větev 0.2.0 přidává [Director, temnou komoru, vrstvy retuše a dávkový export](docs/releases/unreleased.md).
-Import a culling používají vložený JPEG. V editoru lze u podporovaných RAW souborů
-samostatně vyvolat originál přes LibRaw do 8bitové pracovní kopie sRGB.
-Popis zveřejněné verze 0.1.9 a její historická měření níže se vztahují k původnímu výběru.
-GitHub slouží pro zdrojový kód, zálohu a příspěvky; aplikaci nikam nenasazujeme.
+[Stáhnout FrameMind Studio 0.2.0 APEX pro Windows x64](https://github.com/Lukedaca/framemind-studio/releases/tag/v0.2.0) · [Změny a SHA-256](docs/releases/0.2.0.md)
+
+Director seskupí související záběry. Klávesou K fotku ponecháte, R ji vrátíte ke kontrole
+a X vyřadíte. **Upravit vybrané** otevře jen vaše ruční volby K. Import a culling používají
+u RAW vložený JPEG. V editoru můžete podporovaný originál vyvolat přes LibRaw do 8bitové
+pracovní kopie sRGB. Původní soubor zůstane beze změny.
+
+![Director ve FrameMind Studiu 0.2.0](demo-screenshots/studio-v020-20261213-director.webp)
 Autorem a správcem je [Lukáš Drštička (Lukedaca)](https://github.com/Lukedaca).
 
 **Vše běží v počítači:** Studio nepoužívá modely strojového učení, cloudové služby
@@ -27,13 +30,13 @@ Desktopová verze používá **Tauri 2, Rust a Microsoft WebView2**. Rozhraní v
 je zabalené v samostatném okně aplikace. Instalovaná aplikace nepotřebuje spouštět
 Vite, terminál ani externí prohlížeč.
 
-**Klientské vydání zatím není dostupné.** Balíček 0.1.9 v
-[GitHub Releases](https://github.com/Lukedaca/framemind-studio/releases/tag/v0.1.9) je nepodepsaný
+**Klientské vydání zatím není dostupné.** Balíček 0.2.0 v
+[GitHub Releases](https://github.com/Lukedaca/framemind-studio/releases/tag/v0.2.0) je nepodepsaný
 vývojový náhled. Nedoporučujeme jej distribuovat klientům. Windows může zobrazit
 SmartScreen nebo instalaci zablokovat; vypínání ochrany není součástí instalačního postupu.
 
 Uživatel nepotřebuje Git, Node.js ani Rust. Instalátor obsahuje offline instalační
-program WebView2 pro počítače, kde runtime chybí; proto má přibližně 302 MB.
+program WebView2 pro počítače, kde runtime chybí; proto má přibližně 303 MB.
 Instalace je pro současného uživatele; aplikace má zástupce a standardní odinstalaci.
 Pro přípravu klientského vydání je nutný důvěryhodný podpis vydavatele.
 Podpis ověřuje původ a integritu souboru; sám negarantuje okamžité odstranění
@@ -41,14 +44,11 @@ varování SmartScreen. [Oficiální vysvětlení Microsoftu](https://learn.micr
 Vydání pro macOS a Linux nebyla sestavena ani ověřena.
 
 Podrobnosti o sestavení, datech a ověření: [docs/desktop.md](docs/desktop.md).
-Zveřejněné vývojové vydání: [0.1.9 — plně lokální, bez modelů, automatický výběr](docs/releases/0.1.9.md).
-Předchozí: [0.1.8 — adaptivní přísnost, optické vady a temná komora](docs/releases/0.1.8.md).
+[Novinky ve verzi 0.2.0](docs/releases/0.2.0.md) · [Předchozí verze 0.1.9](docs/releases/0.1.9.md)
 Navazuje na [0.1.7](docs/releases/0.1.7.md) (lokální automatika a výběr fotku po fotce), adaptivní retuš, klonovací a hojivý štětec, celé originály a označení hlavního motivu.
 Přehled dokumentace: [docs/README.md](docs/README.md).
 
-[Snímky rozhraní 0.1.8](demo-screenshots/README.md) ukazují přehled pracovní sady,
-výběr fotku po fotce, kontaktní arch celé sady, porovnání a editor. Jde o browserové snímky
-rozhraní stejného zdrojového kódu; nenahrazují nativní ověření Windows aplikace.
+[Jedenáct snímků rozhraní](demo-screenshots/README.md) ukazuje verzi 0.2.0 v Chromiu na veřejných ukázkových fotkách.
 
 ## Vývoj a spuštění ze zdrojů
 
@@ -96,10 +96,10 @@ Instalátor vzniká v `src-tauri/target/release/bundle/nsis/`.
 | Oblast | Současné chování |
 |---|---|
 | Import | JPEG, PNG, WebP; podporované RAW přípony se zpracují přes vložený JPEG náhled |
-| Culling | Optická měření z pixelů bez modelu (vč. směrového pohybu, ostření za objekt a auto-přísnosti), automatický výběr podle kritérií s vahami naučenými z vašich rozhodnutí, výběr fotku po fotce nebo kontaktní arch celé sady, 1:1 originály, porovnání až čtyř snímků a K / R / X |
-| Úpravy | Automatická úprava z histogramu, posuvníky, ořez a hromadné použití úprav na celou sadu |
-| Lokální retuš | Výplň z pixelů téže fotky, klonování, hojivý štětec, chytré laso podle barev a hran, porovnání variant; bez modelů |
-| Export | JPEG / PNG, kvalita, velikost a vodoznak; jednotlivá fotka nebo sada |
+| Výběr | Director, fotka po fotce, kontaktní arch, detail 1:1, porovnání až čtyř záběrů a K / R / X |
+| Úpravy | Vyvolání RAW, histogram, RGB křivky, HSL, lokální světlo, zebra, sjednocení podle referenční fotky a náhled ve druhém okně |
+| Retuš | Klonování, hojivý štětec, chytré laso a jednotlivé vrstvy s možností změnit krytí nebo zásah odebrat |
+| Export | JPEG či PNG, další JPEG varianty, vodoznak a kontaktní arch. Dávka ve Windows zachová existující soubory a ověří zápis |
 | Projekty a klienti | Lokální CRM a místní náhled vybraných fotek projektu v profilu aplikace; nic se nezveřejňuje |
 | Rozhraní | Čeština a angličtina; Windows desktop |
 
@@ -176,7 +176,7 @@ lze vybrat až čtyři snímky k porovnání. Výchozí pohled ukáže celý zá
 100 %, 200 % a 400 % umožňují kontrolu detailu, kolečko mění zoom a tažení posouvá
 fotografii. Měřítko 100 % zohledňuje hustotu displeje. K/R/X mění ruční volbu
 aktivního snímku, 0 ukáže celý záběr, 1 nastaví 100 % a Esc náhled zavře.
-U RAW se stále zobrazuje vložený JPEG, nikoli vyvolaná senzorová data.
+Při výběru se u RAW zobrazuje vložený JPEG. Originál lze vyvolat v editoru.
 
 V porovnání lze ručně **Označit hlavní motiv** a kliknutím určit oblast
 128 / 256 / 384 px. Lze přidat až čtyři oblasti a polohy
@@ -239,13 +239,12 @@ Váhy kritérií se učí jen z rozhodnutí daného fotografa, pro každý žán
 ve dvojicích fotek z jedné zakázky porovnává vybranou s nevybranou (párové řazení,
 inspirace Yeh a kol. 2010). Učit lze z vlastních voleb K/X, nebo ze starší zakázky
 (složka originálů proti složce vydaných fotek, párování podle názvu souboru).
-Výběr bere nejdřív jednu fotku z každé série, druhou až potom. U vybraných fotek
-ukáže hvězdičku a kritéria, která rozhodla. Verdikt K/R/X nemění a nic nevyřazuje.
-Profil se ukládá v místním profilu aplikace: jen váhy, žádné fotky ani názvy.
+Výběr upřednostní jeden snímek z každého momentu a zbývající místa doplní podle skóre.
+Hvězdičky označují návrhy. Vaše volby K/R/X mají přednost. Profil zůstává v počítači.
 
-Výběr je zatím orientační. Na archivu 29 zakázek (5 556 fotek, 779 vydaných), kde
-se každá zakázka hodnotila profilem naučeným jen z ostatních, zachytil výběr
-dvojnásobné velikosti 283 vydaných fotek, náhodný výběr 260 (AUC 0,53).
+Ve dvou sportovních sadách (227 záběrů) obsahovalo 78 návrhů 13 z 39 odevzdaných fotek.
+Náhodný výběr by v průměru zahrnul 13,6. Technický filtr vyřadil osm odevzdaných snímků.
+Před předáním projděte i vyřazené fotky. [Postup a omezení](docs/releases/0.2.0.md)
 
 ## Lokální retuš
 
@@ -310,16 +309,11 @@ Při odinstalaci je odstranění dat samostatná volba.
 
 ## Omezení a ověření
 
-- RAW import extrahuje náhled; nejde o demosaicing ani plné vyvolání RAW.
+- Vyvolání RAW používá 16bitový mezivýsledek a 8bitovou pracovní kopii sRGB. Opakované vyvolání po potvrzení nahradí retuš a pixelový ořez.
   Soubor bez použitelného vloženého JPEG nemusí jít importovat.
 - Nejsou zde uživatelské účty, serverové úložiště ani synchronizace.
-- Ověření vydání 0.1.8 (21. 11. 2026): TypeScript (`tsc --noEmit`), 277 testů ve 32 souborech, webový i desktopový frontend build, 10 browserových snímků aktuálního rozhraní (s nulovými chybami stránky) a lokální sestavení Windows NSIS balíčku ([vydání 0.1.8](docs/releases/0.1.8.md)).
-  Předchozí nativní a browserové kontroly popisují [poznámky k 0.1.7](docs/releases/0.1.7.md) a [0.1.6](docs/releases/0.1.6.md). Instalace na čistých Windows není ověřená.
-- Syntetické kontroly a místní fotografické sady neprokazují obecnou přesnost
-  napříč žánry, fotoaparáty a RAW soubory.
-- Ověření vydání 0.1.9 (5. 12. 2026): TypeScript, 211 testů ve 28 souborech, desktopový frontend build
-  a lokální sestavení Windows NSIS balíčku ([vydání 0.1.9](docs/releases/0.1.9.md)). Automatický výběr,
-  retuš a laso nebyly proklikané v nainstalované aplikaci.
+- Ve verzi 0.2.0 prošla kontrola typů a 219 testů ve 29 souborech. Ve Windows jsme ověřili jeden CR2, histogram, druhé okno a export. V Chromiu prošel Director a vrstvy retuše.
+- Instalaci na čistých Windows ani přesnost napříč žánry a fotoaparáty jsme neověřili.
 - Retuš bez modelu není ověřená na všech typech scén; velké složité oblasti mohou vyžadovat ruční dokončení.
 
 Historický audit a záznam implementace: [docs/culling-local-audit.md](docs/culling-local-audit.md).

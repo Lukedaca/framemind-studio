@@ -1,9 +1,11 @@
 # FrameMind Studio documentation
 
-Latest published Windows development release: **0.1.9 / local-2.0** (Windows x64, unsigned preview):
-fully local with no machine-learning models, cloud features or network access; own retouching, lasso
-and culling algorithms; automatic selection learned from the photographer's decisions.
-See [release 0.1.9](releases/0.1.9.md).
+[FrameMind Studio 0.2.0 APEX for Windows x64](https://github.com/Lukedaca/framemind-studio/releases/tag/v0.2.0) is the current unsigned development preview (303 MB).
+[Release notes and SHA-256](releases/0.2.0.md) · [Interface screenshots](../demo-screenshots/README.md)
+
+Director groups related photos for review. The editor adds local RAW development,
+darkroom adjustments, retouch layers and batch delivery profiles. Technical culling
+uses `local-2.0` and embedded RAW previews. Check rejected frames manually.
 
 Release 0.1.8 added batch-adaptive culling strictness (`Auto` / Conservative / Balanced / Strict),
 directional motion-blur and back-focus rejection, optical series ranking, photo-by-photo queue filters,
