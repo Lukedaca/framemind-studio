@@ -5,8 +5,16 @@ Engine `local-2.0` měří rozmazání hran v pixelech po celém záběru, obrys
 a vlastní technické metriky pro automatické označení ponechat, zkontrolovat nebo
 vyřadit. Stejný postup platí pro JPEG z libovolného fotoaparátu, telefon i vložený
 náhled RAW; značková metadata ostření se nečtou. Ruční rozhodnutí fotografa mají přednost.
-Tento návod popisuje vydání [0.1.9](releases/0.1.9.md). Předchozí vydání [0.1.8](releases/0.1.8.md)
-ještě hledalo objekty přibaleným modelem U²-NetP; ten je odstraněný.
+Návod odpovídá [vydání 0.2.0](releases/0.2.0.md). V editoru můžete podporovaný RAW
+vyvolat samostatně přes LibRaw. Výběr nadále pracuje s vloženým JPEG.
+
+## Director
+
+Po analýze otevřete **Director**. Šipkami nahoru a dolů přejdete mezi momenty,
+vlevo a vpravo mezi snímky. Klávesa C porovná aktuální fotografii až se třemi dalšími.
+K snímek ponechá, R vrátí ke kontrole a X vyřadí. Tlačítko **Bez rozhodnutí**
+vrátí na neuzavřený moment. **Upravit vybrané** otevře pouze ručně označené K.
+Zpět obnoví předchozí sadu. Hvězdičky jsou samostatné návrhy.
 
 ## Výběr a prohlížení originálů
 
@@ -148,17 +156,23 @@ mezi zakázkami nerozhodují.
 
 - **Naučit z mých rozhodnutí** použije aktuální K (vybráno) a X (nevybráno).
 - **Naučit ze starší zakázky…** projde složku originálů a složku vydaných fotek;
-  párují se podle názvu souboru bez přípony. RAW se měří přes vložený náhled.
+  párují se podle názvu bez přípony včetně předpon `edited_`, `autopilot_` a variant jako
+  `Web_edited_`. Varianty téže fotky se započítají jednou, kontaktní arch se přeskočí.
+  Nejednoznačné názvy nebo nespárované výstupy učení zastaví. RAW se měří z náhledu.
 - **Vybrat automaticky** seřadí fotky, které nejsou vyřazené, a vybere zadaný počet.
   Výchozí počet odpovídá podílu fotek, které fotograf v daném žánru obvykle ponechá.
-  Z každé série vybere nejdřív jednu fotku, druhou až potom.
+  Nejdřív nabídne jeden snímek z každého momentu. Zbylá místa doplní podle skóre.
 - Vybrané fotky mají hvězdičku; detail ukáže kritéria, která rozhodla.
   Výběr nemění K/R/X a nic nevyřazuje.
 - Profil se ukládá v místním profilu aplikace: jen váhy, žádné fotky ani názvy.
   Stejná zakázka se nezapočítá dvakrát. **Zapomenout profil** smaže profil žánru.
 
-Výběr je zatím orientační. Ověření na archivu 29 zakázek (5 556 fotek, 779 vydaných):
-každá zakázka se hodnotila profilem naučeným jen z ostatních zakázek stejného žánru.
+Ve verzi 0.2.0 na dvou sportovních sadách se 227 snímky obsahovalo 78 návrhů
+13 z 39 odevzdaných fotografií. Náhodný výběr by v průměru zahrnul 13,6.
+Osm odevzdaných snímků vyřadil technický filtr. Projděte i vyřazené snímky.
+
+Starší měření verze 0.1.9 na archivu 29 zakázek (5 556 fotek, 779 vydaných) mělo jiný postup.
+Každá zakázka se hodnotila profilem naučeným z ostatních zakázek stejného žánru.
 Výběr dvojnásobné velikosti obsahoval 283 vydaných fotek, náhodný 260; AUC 0,53.
 Myšlenky kritérií vycházejí z literatury o hodnocení fotografií (Ke a kol. 2006,
 Luo a Tang 2008, Hasler a Süsstrunk 2003, Kovač a kol. 2003), párové učení z osobního
@@ -325,7 +339,7 @@ oblasti u 246 snímků, bez nedostupného modelu: 196 ponechat, 40 kontrola,
 15 vyřadit. Originální soubory měly stejné kontrolní součty. Jde o jednu
 neoznačkovanou sadu, nikoli obecnou přesnost nebo shodu s výběrem fotografa.
 Aktuální stav distribuce a rozsah ověření:
-[vydání 0.1.7](releases/0.1.7.md). Rozhraní:
+[vydání 0.2.0](releases/0.2.0.md). Rozhraní najdete zde
 [aktuální snímky](../demo-screenshots/README.md).
 
 ## Historické ověření enginu local-1.5
