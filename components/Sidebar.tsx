@@ -43,6 +43,9 @@ const Sidebar = ({ isOpen, onClose, onNavigate, currentView, activeAction, fileC
   ];
   const studio: Item[] = [
     { icon: <FmStudioIcon className={ic} />, label: t.nav_overview, view: 'dashboard' },
+    { icon: <svg className={ic} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden>
+      <rect x="2" y="3" width="16" height="14" rx="2" /><path d="M5 7h6M5 10h4M9 17l6-7 3 4" />
+    </svg>, label: language === 'cs' ? 'Grafika' : 'Graphics', view: 'graphics' },
     { icon: <FmProjectsIcon className={ic} />, label: t.nav_projects, view: 'projects' },
     { icon: <FmClientsIcon className={ic} />, label: t.nav_clients, view: 'clients' },
   ];
@@ -138,7 +141,7 @@ const Sidebar = ({ isOpen, onClose, onNavigate, currentView, activeAction, fileC
         </nav>
 
         <div className="space-y-3 border-t border-hairline p-5">
-          {(currentView !== 'editor' || fileCount === 0) && <div className={`px-1 text-[12px] leading-snug ${storageStatus === 'error' ? 'text-[#ffb3c0]' : 'text-ink-400'}`} role="status" aria-live="polite">
+          {currentView !== 'graphics' && (currentView !== 'editor' || fileCount === 0) && <div className={`px-1 text-[12px] leading-snug ${storageStatus === 'error' ? 'text-[#ffb3c0]' : 'text-ink-400'}`} role="status" aria-live="polite">
             {storageStatus === 'error' ? t.storage_save_failed : storageStatus === 'saving' ? t.storage_saving : t.storage_saved}
             {storageStatus === 'error' && <button onClick={retryStorage} className="mt-1 block underline">{t.storage_retry}</button>}
           </div>}
