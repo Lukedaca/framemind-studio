@@ -45,11 +45,19 @@ try {
         const original=document.querySelector('#source').files[0];
         const {processRawFile}=await import('/utils/rawProcessor.ts');
         const file=await processRawFile(original);
-        const analysis=await window.session.analyze({id:window.sets.length+'-'+i,file,originalFile:original,baseFile:file,cullingSource:'embedded-jpeg-preview'});
-        const r=await window.session.score(analysis,'sport');
-        window.sets.at(-1).push({id:String(i),r,picked});
+        const frame={id:String(i),file,originalFile:original,baseFile:file,cullingSource:'embedded-jpeg-preview'};
+        const analysis=await window.session.analyze(frame);
+        const r=await window.session.score(analysis,'sport','standard','full','balanced');
+        window.sets.at(-1).push({...frame,r,picked});
       },[i,picks.includes(i)]);
     }
+    await page.evaluate(async()=>{
+      const {applySimilarity}=await import('/services/cullingGroups.ts');
+      const set=window.sets.at(-1);
+      const results=new Map(set.map(f=>[f.id,f.r]));
+      await applySimilarity(set,results,window.session,'sport','full','auto');
+      window.sets[window.sets.length-1]=set.map(({id,picked})=>({id,picked,r:results.get(id)}));
+    });
     console.log('Measured', originals.length, 'paired', picks.length);
   }
   const report=await page.evaluate(async()=>{
@@ -69,10 +77,16 @@ try {
       const groups=moments(candidates,new Map(set.map(f=>[f.id,f.r])),new Map(candidates.map((f,j)=>[f.id,scores[j]])));
       const order=shortlist(groups,candidates.length);
       const hits=a=>a.filter(f=>f.picked).length;
-      const wins=order.reduce((s,f,j)=>s+(f.picked?order.slice(j+1).filter(o=>!o.picked).length:0),0);
+      let wins=0, negatives=0;
+      for (const f of [...order].reverse()) {
+        if(f.picked) wins+=negatives; else negatives++;
+      }
+      const budget=Math.min(2*n,order.length);
+      const eligiblePicks=hits(candidates);
       return {frames:set.length,delivered:n,eligible:candidates.length,moments:groups.length,
-        hits:hits(order.slice(0,2*n)),chance:2*n*n/set.length,excluded:n-hits(candidates),
-        aucEligible:wins/(hits(candidates)*(candidates.length-hits(candidates)))};
+        budget,hits:hits(order.slice(0,budget)),chance:budget*n/set.length,excluded:n-eligiblePicks,
+        chanceEligible:budget ? budget*eligiblePicks/order.length : 0,
+        aucEligible:eligiblePicks && negatives ? wins/(eligiblePicks*negatives) : null};
     });
   });
   assert.deepEqual(errors,[]);

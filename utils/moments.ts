@@ -1,6 +1,13 @@
 import type { CullingResult, UploadedFile } from '../types';
 
-export type Moment = { frames: UploadedFile[]; best: UploadedFile; gap: number; score: number; action: number };
+export type Moment = {
+  frames: UploadedFile[];
+  ranked: { file: UploadedFile; score: number; action: number }[];
+  best: UploadedFile;
+  gap: number;
+  score: number;
+  action: number;
+};
 
 // Compare coarse luminance blocks. Camera motion and occlusion also cause change:
 // this is an ordering hint, never a reason to reject.
@@ -51,7 +58,7 @@ export function moments(files: UploadedFile[], results: Map<string, CullingResul
       return { file, action, score };
     }).sort((a,b) => b.score - a.score);
     const winner = ranked[0];
-    return { frames, best: winner.file, action: winner.action, score: winner.score,
+    return { frames, ranked, best: winner.file, action: winner.action, score: winner.score,
       gap: ranked.length > 1 ? winner.score - ranked[1].score : 0 };
   });
 }
@@ -59,6 +66,9 @@ export function moments(files: UploadedFile[], results: Map<string, CullingResul
 // First pass covers distinct moments. Second pass fills the requested size.
 export function shortlist(groups: Moment[], count: number) {
   const sorted = [...groups].sort((a,b) => b.score - a.score);
-  const order = sorted.map(g => g.best).concat(sorted.flatMap(g => g.frames.filter(f => f !== g.best)));
-  return order.slice(0, Math.max(0, Math.floor(count)));
+  const limit = Math.max(0, Math.floor(count));
+  const winners = sorted.slice(0, limit).map(g => g.best);
+  if (winners.length === limit) return winners;
+  const remaining = sorted.flatMap(g => g.ranked.slice(1)).sort((a,b) => b.score - a.score);
+  return winners.concat(remaining.slice(0, limit - winners.length).map(entry => entry.file));
 }

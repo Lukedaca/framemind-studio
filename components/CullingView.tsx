@@ -3,6 +3,7 @@ import type { UploadedFile, CullingResult, CullingGenre, CullingDecision, Cullin
 import { CULLING_GENRES, CULLING_INTENTS, CULLING_ENGINE_VERSION, CULLING_STRICTNESS_MODES, recommendCullingStrictness, rescoreCullingResult, getEffectiveDecision, getVerdictSource } from '../utils/cullingEngine';
 import { CULLING_TARGETS, opticsVerdict, outputScale, reliableOptics, OUTPUT_SHARP, OUTPUT_SOFT } from '../utils/cullingOptics';
 import { CullingSession } from '../services/cullingSession';
+import { applySimilarity } from '../services/cullingGroups';
 import { SparklesIcon, StackIcon, XCircleIcon } from './icons';
 import Aperture from './common/Aperture';
 import Header from './Header';
@@ -144,53 +145,6 @@ const CullingView: React.FC<CullingViewProps> = ({ files, onSetFiles, addNotific
     }), actionName);
   }, [onSetFiles]);
 
-  const applySimilarity = async (
-    workMap: Map<string, CullingResult>,
-    session: CullingSession,
-    selectedGenre: CullingGenre,
-    selectedTarget: CullingOutputTarget,
-    selectedStrictnessMode: CullingStrictnessMode
-  ) => {
-    const assignments = await session.group(files.flatMap(file => {
-      const r = workMap.get(file.id);
-      return r?.engineVersion === CULLING_ENGINE_VERSION && r.analysisStatus === 'done' ? [{
-        id: file.id, filename: file.file.name, signature: r.metrics.signature, aspectRatio: r.aspectRatio,
-        finalScore: r.finalScore, sharpness: r.metrics.technical?.laplacianVariance ?? 0,
-        detailConfidence: r.metrics.technical?.detailConfidence ?? 0, exif: r.exif,
-        native: r.metrics.native, optics: r.metrics.optics, target: selectedTarget,
-        focusRegions: r.metrics.focusRegions, intent: r.intent,
-      }] : [];
-    }));
-    const byId = new Map(files.map(file => [file.id, file]));
-    const representatives = new Map([...assignments].filter(([, a]) => a.isBestInGroup && a.duplicateGroupId).map(([id, a]) => [a.duplicateGroupId!, id]));
-    const groupedPreview: CullingResult[] = [];
-    for (const [id, result] of workMap) {
-      if (result.engineVersion !== CULLING_ENGINE_VERSION || result.analysisStatus !== 'done') continue;
-      const assignment = assignments.get(id);
-      groupedPreview.push({ ...result, ...assignment });
-    }
-    const effectiveStrictness: CullingStrictnessLevel = selectedStrictnessMode === 'auto'
-      ? recommendCullingStrictness(groupedPreview, selectedTarget).level
-      : selectedStrictnessMode;
-    for (const [id, result] of workMap) {
-      if (result.engineVersion !== CULLING_ENGINE_VERSION || result.analysisStatus !== 'done') continue;
-      const { duplicateGroupId, isBestInGroup, groupRank, groupKind, similarityToBest, relativeSharpness, scoreGap,
-        referenceDetailConfidence, relativeNativeSharpness, referenceNativeSharpness, duplicateVerified,
-        focusComparisonVerified, relativeFocusSharpness, referenceFocusSharpness,
-        opticalSeriesBlur, referenceOpticalBlur, opticalSeriesRatio, ...base } = result;
-      const assignment = assignments.get(id);
-      let verified = false;
-      if (assignment?.groupKind === 'near-duplicate' && assignment.isBestInGroup === false && (assignment.similarityToBest ?? 0) >= 0.965) {
-        const candidate = byId.get(id), reference = byId.get(representatives.get(assignment.duplicateGroupId!) ?? '');
-        if (candidate && reference) {
-          try { verified = await session.verifyDuplicate(candidate, reference); }
-          catch (error) { if ((error as Error).name === 'AbortError' || cancelledRef.current) throw error; }
-        }
-      }
-      workMap.set(id, rescoreCullingResult({ ...base, ...assignment, duplicateVerified: verified }, selectedGenre, selectedTarget, effectiveStrictness));
-    }
-  };
-
   const runCulling = async (
     selectedGenre: CullingGenre = genre,
     rescoreOnly = false,
@@ -260,7 +214,7 @@ const CullingView: React.FC<CullingViewProps> = ({ files, onSetFiles, addNotific
       }
       if (!cancelledRef.current && sessionRef.current === session) {
         setPhase('grouping');
-        await applySimilarity(workMap, session, selectedGenre, selectedTarget, selectedStrictnessMode);
+        await applySimilarity(files, workMap, session, selectedGenre, selectedTarget, selectedStrictnessMode, () => cancelledRef.current);
       }
     } catch (error) {
       if ((error as Error).name !== 'AbortError' && !cancelledRef.current) { runFailed = true; addNotification(tr('cull_worker_failed'), 'error'); }
@@ -295,7 +249,7 @@ const CullingView: React.FC<CullingViewProps> = ({ files, onSetFiles, addNotific
         next.set(file.id, { ...result, manualDecision: previous?.manualDecision });
         setProgress({ current: index + 1, total: selectedFiles.length });
       }
-      await applySimilarity(next, session, genre, target, strictnessMode);
+      await applySimilarity(files, next, session, genre, target, strictnessMode, () => cancelledRef.current);
       if (mountedRef.current && sessionRef.current === session) {
         sessionRef.current = null;
         setCullingMap(next); commitToFiles(next, tr('cull_focus_history'));
@@ -364,10 +318,13 @@ const CullingView: React.FC<CullingViewProps> = ({ files, onSetFiles, addNotific
   const start = (g:typeof groups[number]) => {
     const eligible = g.frames.filter(f=>getEffectiveDecision(cullingMap.get(f.id))!=='reject');
     return eligible.find(f=>cullingMap.get(f.id)?.manualDecision==='keep') ?? eligible.find(f=>cullingMap.get(f.id)?.eyePick)
-      ?? (eligible.includes(g.best) ? g.best : eligible[0] ?? g.best);
+      ?? g.ranked.find(({file}) => getEffectiveDecision(cullingMap.get(file.id)) !== 'reject')?.file ?? g.best;
   };
   const focusVisibleFiles = useMemo(() => {
-    return (director ? groups.flatMap(g=>[start(g),...g.frames.filter(f=>f!==start(g))]) : files).filter(file => {
+    return (director ? groups.flatMap(g => {
+      const first = start(g);
+      return [first, ...g.frames.filter(f => f !== first)];
+    }) : files).filter(file => {
       const result = cullingMap.get(file.id);
       if (focusFilter === 'all') return true;
       if (focusFilter === 'picks') return !!result?.eyePick && getEffectiveDecision(result)!=='reject';
@@ -441,7 +398,7 @@ const CullingView: React.FC<CullingViewProps> = ({ files, onSetFiles, addNotific
   const groupMembers = useCallback((groupId: string) => groupsById.get(groupId) ?? [], [groupsById]);
   const currentSeriesMembers = useMemo(() => {
     const groupId = currentId ? cullingMap.get(currentId)?.duplicateGroupId : undefined;
-    return moment?.frames ?? (groupId ? groupMembers(groupId) : []);
+    return moment?.ranked.map(entry => entry.file) ?? (groupId ? groupMembers(groupId) : []);
   }, [moment,currentId, cullingMap, groupMembers]);
   const selectedCompareIds = compareIds.filter(id => files.some(file => file.id === id));
   const inspectionFiles = inspectionIds.flatMap(id => files.find(file => file.id === id) ?? []);

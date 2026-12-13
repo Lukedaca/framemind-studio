@@ -12,6 +12,17 @@ describe('selection and delivery',()=>{
     expect(pairArchive(['a.CR2','a.jpg'],['edited_a.jpg']).ambiguous).toBe(true);
     expect(pairArchive(['a.CR2'],['other.jpg']).unresolved).toBe(1);
   });
+  it('counts multiple delivery variants once and refuses ambiguous names',()=>{
+    const names=['img_1.CR2','img_2.CR2'];
+    const batch=pairArchive(names,['edited_IMG_1.png','Web_edited_IMG_1.jpg','Tisk žlutá_edited_IMG_2.jpg','Contact_1.jpg']);
+    expect([...batch.selected]).toEqual([0,1]);
+    expect(batch.unresolved).toBe(0);
+    expect(pairArchive([...names,'Web_edited_img_1.CR2'],['Web_edited_IMG_1.jpg']).unresolved).toBe(1);
+    expect(pairArchive(['Contact_1.CR2'],['Contact_1.jpg']).unresolved).toBe(1);
+    expect(pairArchive(names,['edited_IMG_1_2.png']).unresolved).toBe(1);
+    expect(pairArchive(names,['edited_autopilot_IMG_1.jpg']).selected.has(0)).toBe(true);
+    expect(pairArchive([...names,'edited_IMG_1.CR2'],['edited_edited_IMG_1.jpg']).unresolved).toBe(1);
+  });
   it('orders different moments first without mutating decisions',()=>{
     const files=['a','b','c'].map(id=>({id}) as UploadedFile);
     const results=new Map(files.map((f,i)=>[f.id,{metrics:{signature:{luma:Array(1024).fill(.5)}},
@@ -21,6 +32,18 @@ describe('selection and delivery',()=>{
     expect(shortlist(groups,2).map(f=>f.id)).toEqual(['b','c']);
     expect(results.get('a')?.manualDecision).toBe('review');
     expect(moments(files,new Map())).toHaveLength(3);
+  });
+  it('fills extra places by score across bursts while preserving the filmstrip order',()=>{
+    const files=['a','b','c','d','e'].map(id=>({id}) as UploadedFile);
+    const results=new Map(files.map((file,i)=>[file.id,{
+      metrics:{signature:{luma:Array(1024).fill(.5)}},
+      exif:{captureTimeMs:[500,600,700,4000,4100][i]},finalScore:[12,99,66,85,81][i]
+    } as CullingResult]));
+    const groups=moments(files,results);
+    expect(shortlist(groups,3).map(f=>f.id)).toEqual(['b','d','e']);
+    expect(shortlist(groups,9).map(f=>f.id)).toEqual(['b','d','e','c','a']);
+    expect(groups[0].frames.map(f=>f.id)).toEqual(['a','b','c']);
+    expect(shortlist(groups,0)).toEqual([]);
   });
   it('estimates small shifts with a deterministic zero for a flat field',()=>{
     const a=Array.from({length:1024},(_,i)=>Number(i%32>=12 && i%32<16));

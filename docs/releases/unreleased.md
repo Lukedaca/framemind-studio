@@ -17,8 +17,12 @@ The technical verdict engine remains local-2.0. Director orders frames using cap
 time, existing series and coarse luminance change. A 32 × 32 block displacement estimate
 adds a small sports/motion bonus. Camera pans can also produce this signal. The score
 gap is a heuristic, not a probability. K/X profile learning gives priority to pairs
-within a moment. Folder learning matches unique source stems, including edited_ and
-autopilot_ prefixes. Use one original format and a matching output folder.
+within a moment. After the first pick from each moment, extra places go to the
+highest remaining scores across all moments. The strip stays chronological.
+Folder learning matches unique source stems, including `edited_`, `autopilot_`
+and prefixed variants such as `Web_edited_`. Multiple variants count once.
+Contact sheets are skipped. Ambiguous source names or unmatched files stop learning.
+Use one original format and a matching output folder.
 
 ### Editor a výstupy
 
@@ -46,12 +50,27 @@ zapsané bajty. Při chybě zůstávají dokončené soubory ve složce.
 Run `npm run typecheck`, `npm run test:run`, `npm run build:desktop` and
 `node scripts/apex-smoke.mjs [local-raw-file]`. The smoke runs in isolated Chromium.
 Run `node scripts/moment-audit.mjs shootA shootB` with RAW and JPEG subfolders for
-an aggregate, leave-one-shoot-out check. This audit scores frames individually before
-moment grouping and omits the interactive duplicate-verification stage.
-Two local sports sets (146 and 81 frames) yielded 8/23 and 7/16 paired outputs at
-twice the delivered count. Four and three paired frames respectively failed the initial
-technical filter. This small result cannot establish an improvement on the earlier
-29-shoot evaluation. No photographs, paths or filenames are part of the report.
+an aggregate, leave-one-shoot-out check. The audit uses the Sport profile, standard
+intent, full size and automatic strictness. It shares the app's series grouping,
+duplicate verification and rescoring. Training uses the other shoot's delivered
+photos as positive examples and compares pairs within moments where possible.
+
+On 13 December 2026 the two sports sets gave these results at twice the delivered count.
+
+| Frames | Shortlist | Delivered photos found | Expected by chance across all frames | Delivered photos excluded by technical filter |
+|---:|---:|---:|---:|---:|
+| 146 | 46 | 7 of 23 | 7.25 | 4 |
+| 81 | 32 | 6 of 16 | 6.32 | 4 |
+
+This small check shows no advantage over random selection at this cutoff. Review
+technical rejects before delivery. The earlier 29-shoot evaluation used a different
+procedure. No photographs, paths or filenames are part of the report.
+
+Windows checks used an isolated WebView2 profile. The export check verified cancelled
+save, JPEG, PNG, web variants, contact sheet, preservation of a colliding file,
+original hashes and a visible 128 × 96 image in the secondary window. A separate
+native check developed one CR2 and verified its original SHA-256. Physical monitor
+placement, other cameras and a clean-machine installation remain unverified.
 
 ## Archived development log before 0.1.7
 

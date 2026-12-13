@@ -89,7 +89,10 @@ try {
     page.getByTitle('Druhý monitor',{exact:true}).click()
   ]);
   assert.ok(proof,'Missing proof window');
-  await proof.waitForFunction(()=>document.querySelector('img')?.naturalWidth===128,undefined,{timeout:15000}).catch(async error=>{
+  await proof.waitForFunction(()=>{
+    const img=document.querySelector('img');
+    return img?.complete && img.naturalWidth===128 && img.naturalHeight===96;
+  },undefined,{timeout:15000}).catch(async error=>{
     console.error(await proof.evaluate(()=>({
       preview:window.__FM_PROOF__,origin:location.origin,title:document.title,
       image:[...document.images].map(img=>[img.src.split(':')[0],img.naturalWidth,img.naturalHeight,img.complete]),
@@ -97,6 +100,10 @@ try {
     })));
     throw error;
   });
+  assert.equal(new URL(proof.url()).origin,new URL(page.url()).origin);
+  const image=proof.locator('img');
+  assert.ok(await image.isVisible());
+  report.previewDimensions=await image.evaluate(img=>[img.naturalWidth,img.naturalHeight]);
   report.previewWindow=true;
   report.batchFiles = await readdir(batch);
   assert.deepEqual(await Promise.all(originalPaths.map(hash)), hashes);
