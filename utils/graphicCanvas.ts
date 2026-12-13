@@ -1,8 +1,9 @@
 import { contain, design, random, regions, wrap, type Box, type Brief } from './graphicDesign';
+import { backdrop, portrait } from './graphicScene';
 
 type Context = CanvasRenderingContext2D;
 type Design = ReturnType<typeof design>;
-export type Assets = { photo?: HTMLImageElement; logo?: HTMLImageElement };
+export type Assets = { photo?: HTMLImageElement; logo?: HTMLImageElement; mark?: HTMLImageElement };
 
 function mix(a: string, b: string, t: number) {
   return '#' + [1, 3, 5].map(i => {
@@ -132,7 +133,9 @@ function copyLayout(ctx: Context, b: Brief, d: Design, box: Box, unit: number) {
 export function paint(canvas: HTMLCanvasElement, b: Brief, index: number, assets: Assets, previewWidth?: number) {
   const d = design(b, index);
   const { width, height, dark, accent } = d;
-  const { copy, logo, art, photo, unit } = regions(d, !!assets.logo, b.logoSize);
+  const badge = assets.logo ?? (b.scene?.brand ? assets.mark : undefined);
+  const brandOnly = b.scene?.brand && !assets.logo && b.title === 'FrameMind';
+  const { copy, logo, art, photo, unit } = regions(d, !!badge && !brandOnly, b.logoSize);
   const ctx = canvas.getContext('2d')!;
   canvas.width = previewWidth ?? width;
   canvas.height = Math.round(canvas.width * height / width);
@@ -142,17 +145,48 @@ export function paint(canvas: HTMLCanvasElement, b: Brief, index: number, assets
   const ink = dark ? '#fafbff' : '#11131a';
   ctx.fillStyle = paper;
   ctx.fillRect(0, 0, width, height);
+  if (b.scene) {
+    ctx.save();
+    ctx.globalAlpha = b.intensity/100;
+    backdrop(ctx, b.scene, d, art, paper);
+    ctx.restore();
+    if (b.title.trim() || badge) {
+      const {x,y,w,h} = art;
+      const fade = d.side === 'left' ? ctx.createLinearGradient(x,0,x+w*.75,0) :
+        d.side === 'right' ? ctx.createLinearGradient(w,0,w*.25,0) :
+        d.side === 'top' ? ctx.createLinearGradient(0,y,0,y+h*.75) :
+        ctx.createLinearGradient(0,h,0,h*.25);
+      fade.addColorStop(0,paper+'f5');
+      fade.addColorStop(1,paper+'00');
+      ctx.fillStyle=fade;
+      ctx.fillRect(0,0,width,height);
+    }
+  }
   drawField(ctx, d, art, paper, ink, b.intensity);
+  if (b.scene?.agent && !assets.photo) {
+    portrait(ctx,b.scene,d,!b.title.trim() && !badge ? {x:0,y:0,w:width,h:height} : art);
+  }
   function place(image: HTMLImageElement, area: Box, scale: number) {
     const box = contain(area, image.naturalWidth / image.naturalHeight, scale);
     ctx.drawImage(image, box.x, box.y, box.w, box.h);
   }
   if (assets.photo) place(assets.photo, photo, b.photoSize / 100);
-  if (assets.logo) {
-    const fit = contain(logo, assets.logo.naturalWidth / assets.logo.naturalHeight);
-    place(assets.logo, d.center ? fit : { ...fit, x: logo.x }, 1);
+  if (badge && !brandOnly) {
+    const fit = contain(logo, badge.naturalWidth / badge.naturalHeight);
+    place(badge, d.center ? fit : { ...fit, x: logo.x }, 1);
   }
-  if (!b.title.trim()) return 'empty';
+  if (brandOnly && badge) {
+    const markHeight = Math.min(copy.h * .48,copy.w*.41,unit*.29) * Math.min(1.3,b.logoSize/100);
+    const target = { x:copy.x, y:copy.y+(copy.h-markHeight)*.32, w:copy.w, h:markHeight };
+    place(badge,target,1);
+    const gap = unit*.034;
+    const offset = target.y-copy.y+markHeight+gap;
+    copy.y += offset;
+    copy.h -= offset;
+    d.center = true;
+    d.align = 0;
+  }
+  if (!b.title.trim()) return b.scene?.noText ? 'ready' : 'empty';
   const layout = copyLayout(ctx, b, d, copy, unit);
   if (!layout.fits || layout.size < unit * .041) return 'overflow';
   let y = copy.y + (copy.h - layout.height) * d.align;

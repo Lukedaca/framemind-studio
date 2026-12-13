@@ -7,7 +7,22 @@ export const formats = {
 export const families = ['Inter Variable', 'Manrope Variable', 'Georgia', 'Geist Mono Variable'];
 export type Side = 'left' | 'right' | 'top' | 'bottom';
 export type Motif = 'waves' | 'rings' | 'planes' | 'none';
+export type Layer = 'skyline' | 'stars' | 'sun' | 'peaks' | 'water' | 'grid' | 'network' | 'rays' | 'mist' | 'rain' | 'trees' | 'moon';
+export type Scene = {
+  layers: Layer[];
+  brand?: boolean;
+  agent?: boolean;
+  hair?: 'black' | 'blonde' | 'red' | 'brown';
+  haircut?: 'bob' | 'long' | 'ponytail';
+  suit?: string;
+  glasses?: boolean;
+  glamour?: boolean;
+  secondary?: string;
+  plain?: boolean;
+  noText?: boolean;
+};
 export type Brief = {
+  scene?: Scene;
   direction: string;
   format: keyof typeof formats;
   title: string;
@@ -47,7 +62,7 @@ export function random(seed: number) {
   };
 }
 
-const palette: [RegExp, string][] = [
+export const palette: [RegExp, string][] = [
   [/modr|blue/, '#398bff'], [/zelen|green/, '#27bc78'], [/cerven|\bred\b/, '#f53d39'],
   [/oranz|orange/, '#ff7334'], [/fial|purple|violet/, '#9864ff'], [/ruzov|pink/, '#ff559a'],
   [/tyrkys|turquoise|cyan/, '#00c6be'], [/zlat|gold/, '#d6a147'], [/zlut|yellow/, '#ffcf27'],
@@ -77,16 +92,16 @@ export function design(b: Brief, index: number) {
   const sides: Side[] = vertical ? ['top', 'bottom'] : ['left', 'right'];
   const side = b.side === 'auto' ? hint.side ?? sides[sequence % 2] : b.side;
   const motifs: Motif[] = ['waves', 'rings', 'planes'];
-  const motif = b.motif === 'auto' ? hint.motif ?? motifs[sequence % 3] : b.motif;
+  const motif = b.motif === 'auto' ? (b.scene ? 'none' : hint.motif ?? motifs[sequence % 3]) : b.motif;
   const dark = (b.tone === 'auto' ? hint.tone : b.tone) ?? (sequence % 4 < 2 ? 'dark' : 'light');
   const angle = (sequence * 137.508) % 360;
   const hex = [0, 240, 120].map(a =>
     Math.round(147 + 105 * Math.cos((angle + a) * Math.PI / 180)).toString(16).padStart(2, '0')).join('');
   return {
     width, height, side, seed, motif, energy: hint.energy, dark: dark === 'dark',
-    accent: b.accent || hint.accent || '#' + hex,
-    font: b.font || hint.font || families[(sequence + Math.floor(sequence / 3)) % 3],
-    share: b.space ? b.space / 100 : .49 + rng() * .15,
+    accent: b.accent || hint.accent || (b.scene?.brand ? '#834dff' : '#' + hex),
+    font: b.font || hint.font || (b.scene?.brand ? families[1] : families[(sequence + Math.floor(sequence / 3)) % 3]),
+    share: b.space ? b.space / 100 : b.scene?.agent ? .42 + rng() * .105 : .49 + rng() * .15,
     align: b.align < 0 ? rng() : b.align / 100,
     center: b.centered ?? (rng() > .5 && (side === 'top' || side === 'bottom')),
   };

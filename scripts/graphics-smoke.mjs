@@ -35,15 +35,34 @@ try {
       'Refusing to overwrite an existing graphics draft');
   }
   const button = name => page.getByRole('button',{name,exact:true});
-  const field = name => ['Nadpis','Podnadpis','Vizuální zadání'].includes(name)
+  const field = name => ['Nadpis','Podnadpis','Zpráva'].includes(name)
     ? page.getByRole('textbox',{name,exact:true}) : page.getByLabel(name,{exact:true});
   const surface = page.locator('.art-preview canvas');
   const title = 'Příliš žluťoučký kůň';
   await button('Grafika').click();
-  await field('Nadpis').fill(title);
-  await field('Podnadpis').fill('Česká typografie bez překlepů');
-  await field('Vizuální zadání').fill('Tmavé pozadí, zlaté vlny, text vlevo');
   const save = button('Uložit obrázek');
+  const chat = async message => {
+    await field('Zpráva').fill(message);
+    await field('Zpráva').press('Enter');
+    await page.locator('.art-msg').last().waitFor();
+    assert.equal(await page.locator('.art-msg').last().textContent(),message);
+  };
+  await chat('vytvoř thumbnail se sexy agentkou a firemní identitou FrameMind');
+  await page.waitForFunction(() => document.querySelector('.art-readout')?.textContent.includes('#793CFF'));
+  const original = await surface.evaluate(c=>c.toDataURL());
+  if (!cdp) {
+    await mkdir('output/playwright',{recursive:true});
+    await page.screenshot({path:'output/playwright/graphics-chat.png'});
+  }
+  assert.ok(await save.isEnabled());
+  await chat('Bez brýlí, blond vlasy, červené sako, přidej déšť');
+  assert.notEqual(await surface.evaluate(c=>c.toDataURL()),original);
+  await page.locator('.art-send button').first().click();
+  assert.equal(await surface.evaluate(c=>c.toDataURL()),original);
+  await chat('Nadpis „'+title+'“, podnadpis „Česká typografie bez překlepů“, tmavé pozadí, zlaté vlny, text vlevo, bez postavy');
+  await page.getByText('Upravit text',{exact:true}).click();
+  assert.equal(await field('Nadpis').inputValue(),title);
+  assert.equal(await field('Podnadpis').inputValue(),'Česká typografie bez překlepů');
   await page.waitForFunction(() => document.querySelector('.art-readout')?.textContent.includes('#D6A147'));
   const fieldPixels = () => surface.evaluate(c => {
     const out = document.createElement('canvas');
@@ -110,6 +129,7 @@ try {
     await page.reload();
     await button('Grafika').click();
     await button('Odebrat Logo').waitFor();
+    await page.getByText('Upravit text',{exact:true}).click();
     assert.equal(await field('Nadpis').inputValue(),title);
     assert.ok(await surface.evaluate(c => {
       const ctx=c.getContext('2d');

@@ -1,5 +1,5 @@
 .art-workbench {
-  display:grid; grid-template-columns:minmax(0,1fr) clamp(270px,23vw,342px);
+  display:grid; grid-template-columns:minmax(0,1fr) clamp(300px,26vw,410px);
   flex:1; min-height:0; color:#e7e8eb; font-size:13px; background:#17181b;
 }
 .art-stage { display:grid; min-width:0; min-height:0; grid-template-rows:minmax(0,1fr) auto auto }
@@ -44,6 +44,15 @@
 .art-color { margin-top:10px }
 .art-color label { margin:0; display:flex; align-items:center; gap:6px; font-family:'Geist Mono Variable', monospace }
 .art-color input { width:32px; height:32px; background:transparent; cursor:pointer }
+.art-chat h2 { font-size:16px; font-weight:650; margin:14px 0 6px }
+.art-chat p { font-size:13px; line-height:1.55; color:#bfc7d6; overflow-wrap:anywhere }
+.art-log { max-height:26vh; overflow-y:auto; margin:8px 0 14px; padding-right:4px }
+.art-log .art-msg { color:white; background:#243553; padding:9px 13px; margin:8px 0 8px 16px; border-radius:12px 12px 2px 12px; white-space:pre-wrap }
+.art-chat textarea { font-size:14px; padding:12px; min-height:94px }
+.art-send { display:flex; align-items:center; justify-content:space-between; margin-top:8px; color:#aab1bf; font-size:11px }
+.art-send button:last-child { background:#285abe; color:white; padding:8px 16px; border-radius:6px; font-weight:600; font-size:13px }
+.art-send button:disabled { opacity:.55 }
+.art-controls .art-chat details { margin:9px 0; padding:4px 0; color:#bfc7d6; border:none; font-size:12px }
 @media (max-width:760px) {
   .art-workbench { grid-template-columns:100%; grid-template-rows:minmax(250px,51%) minmax(0,1fr) }
   .art-preview { padding:8px }
