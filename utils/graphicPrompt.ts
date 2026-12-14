@@ -94,6 +94,11 @@ export function composePrompt(current: Brief, raw: string, cs: boolean) {
   }
   if (/sexy|glam|svudn|smysln/.test(t)) { scene.glamour = true; mark('večerní styl','evening wear'); }
   if (/business|formalni|kancelar|profesionalni/.test(t)) { scene.glamour = false; mark('kostým','business suit'); }
+  if (/\b(sak[oau]|sakem|kostym\w*|suit|jacket)\b/.test(t)) {
+    scene.outfit = 'jacket'; mark('sako','jacket');
+  } else if (/\b(sat[yue]|satech|satu|dress|gown)\b/.test(t)) {
+    scene.outfit = 'dress'; scene.glamour = true; mark('šaty','dress');
+  }
   const glasses = contains(t,/bryl\w*|sunglasses|glasses/);
   if (glasses) {
     scene.glasses = !excluded(t,glasses);

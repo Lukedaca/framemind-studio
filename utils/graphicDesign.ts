@@ -17,6 +17,7 @@ export type Scene = {
   suit?: string;
   glasses?: boolean;
   glamour?: boolean;
+  outfit?: 'dress' | 'jacket';
   secondary?: string;
   plain?: boolean;
   noText?: boolean;
