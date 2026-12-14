@@ -1,5 +1,4 @@
 import { random, type Box, type Scene, type design } from './graphicDesign';
-import { drawAgent } from './graphicPortrait';
 
 type Context = CanvasRenderingContext2D;
 
@@ -138,15 +137,5 @@ export function backdrop(ctx: Context, scene:Scene, d:ReturnType<typeof design>,
       line(x,y,x-s*.35,y+s,'#deefff58',rng()*1.8);
     }
   }
-  ctx.restore();
-}
-
-export function portrait(ctx:Context, scene:Scene, d:ReturnType<typeof design>, box:Box) {
-  ctx.save();
-  const scale=Math.min(box.w/535,box.h/668);
-  ctx.translate(box.x+box.w*.5,box.y+box.h);
-  ctx.scale(d.side==='right'?-scale:scale,scale);
-  ctx.translate(-300,-695);
-  drawAgent(ctx,scene,d.seed,d.accent,scene.secondary ?? '#90efff');
   ctx.restore();
 }

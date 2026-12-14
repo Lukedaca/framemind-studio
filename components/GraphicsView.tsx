@@ -4,6 +4,8 @@ import type { UploadedFile } from '../types';
 import { design, families, formats, initialBrief, type Brief } from '../utils/graphicDesign';
 import { paint, type Assets } from '../utils/graphicCanvas';
 import { composePrompt } from '../utils/graphicPrompt';
+import { graphicBlocked, refusal } from '../utils/graphicSafety';
+import { PortraitSet } from '../utils/portraitSet';
 import { downloadBlob } from '../utils/fileSave';
 import { applyEditsAndExport } from '../utils/imageProcessor';
 import { confirmAction } from '../utils/confirmAction';
@@ -62,20 +64,35 @@ export default function GraphicsView({files, activeFileId, onToggleSidebar, addN
   const [previous, setPrevious] = useState<Pick<Draft, 'index'> & {seed: number}>();
   const [similar, setSimilar] = useState<number[]>([]);
   const [message,setMessage] = useState('');
+  const [warning,setWarning] = useState('');
+  const [portraitError,setPortraitError] = useState(false);
   const conversation = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const strip = useRef<HTMLDivElement>(null);
   const { brief: b, index } = draft;
   const d = design(b, index);
   const active = files.find(f => f.id === activeFileId);
-  const change = (patch: Partial<Brief>) => setDraft(prev => ({ ...prev, brief: { ...prev.brief, ...patch } }));
+  const change = (patch: Partial<Brief>) => {
+    setWarning('');
+    setDraft(prev => ({ ...prev, brief: { ...prev.brief, ...patch } }));
+  };
+  const person = b.scene?.agent ? b.scene.person ?? 'woman' : null;
+  useEffect(() => {
+    let active = true;
+    setPortraitError(false);
+    setAssets(prev => prev.portraits ? {...prev, portraits:undefined} : prev);
+    if (person) PortraitSet.load(person).then(portraits => {
+      if (active) setAssets(prev => ({...prev, portraits}));
+    }).catch(() => { if (active) setPortraitError(true); });
+    return () => {active=false;};
+  },[person]);
 
   function send() {
     if (busy || !message.trim()) return;
-    const {brief,reply} = composePrompt(b,message.trim(),cs);
-    const note = assets.photo && brief.scene?.agent
-      ? t(' · Fotka překrývá postavu. Pro zobrazení postavy odeber fotku.', ' · Remove the photo to reveal the character.') : '';
-    const turn = {message:message.trim(),reply:reply+note,before:b,index};
+    const {brief,reply,blocked} = composePrompt(b,message.trim(),cs);
+    if (blocked) { setWarning(reply); return; }
+    setWarning('');
+    const turn = {message:message.trim(),reply,before:b,index};
     setDraft(prev => ({...prev,brief,turns:[...(prev.turns ?? []),turn].slice(-30)}));
     setPrevious(undefined);
     setMessage('');
@@ -83,6 +100,7 @@ export default function GraphicsView({files, activeFileId, onToggleSidebar, addN
   function undoPrompt() {
     const turn = draft.turns?.at(-1);
     if (!turn) return;
+    setWarning('');
     setDraft({...draft, brief:turn.before, index:turn.index,turns:draft.turns.slice(0,-1)});
     setMessage(turn.message);
     setPrevious(undefined);
@@ -129,8 +147,8 @@ export default function GraphicsView({files, activeFileId, onToggleSidebar, addN
 
   useLayoutEffect(() => {
     if (busy) return;
-    setStatus(paint(canvas.current!, b, index, assets));
-  }, [assets, b, index, busy]);
+    setStatus(paint(canvas.current!, b, index, {...assets,cs}));
+  }, [assets, b, index, busy, cs]);
 
   useEffect(() => {
     if (busy) return;
@@ -143,7 +161,7 @@ export default function GraphicsView({files, activeFileId, onToggleSidebar, addN
       const ctx = sample.getContext('2d', {willReadFrequently:true})!;
       const seen: Uint8ClampedArray[] = [];
       strip.current?.querySelectorAll('canvas').forEach((el, i) => {
-        const result = paint(el, b, i, assets, 210);
+        const result = paint(el, b, i, {...assets,cs}, 210);
         if (result === 'overflow') failed.push(i);
         if (result !== 'ready') return;
         ctx.drawImage(el, 0, 0, 24, 24);
@@ -156,9 +174,10 @@ export default function GraphicsView({files, activeFileId, onToggleSidebar, addN
       setSimilar(repeats);
     }, 140);
     return () => clearTimeout(timer);
-  }, [assets, b, busy]);
+  }, [assets, b, busy, cs]);
 
   async function setAsset(key: Asset, source?: File | UploadedFile) {
+    if (person) return;
     setBusy(true);
     try {
       let blob: Blob;
@@ -175,7 +194,7 @@ export default function GraphicsView({files, activeFileId, onToggleSidebar, addN
   }
 
   async function saveImage() {
-    if (busy || status !== 'ready') return;
+    if (busy || warning || status !== 'ready' || graphicBlocked(b)) return;
     setBusy(true);
     try {
       const blob = await new Promise<Blob>((resolve, reject) =>
@@ -190,6 +209,7 @@ export default function GraphicsView({files, activeFileId, onToggleSidebar, addN
   async function reset() {
     if (!await confirmAction(t('Vymazat rozpracovanou grafiku včetně vložených obrázků?', 'Clear the current graphic including attached images?'))) return;
     setDraft({brief: initialBrief(), index: 0});
+    setWarning('');
     setPrevious(undefined);
     setMessage('');
     setAssets(prev => ({mark:prev.mark}));
@@ -223,7 +243,7 @@ export default function GraphicsView({files, activeFileId, onToggleSidebar, addN
       </select>
       <select className="art-format" value={ext} aria-label={t('Typ souboru', 'File type')} disabled={busy}
         onChange={e => setExt(e.target.value as typeof ext)}><option value="png">PNG</option><option value="jpeg">JPEG</option></select>
-      <button className="fm-btn-primary" disabled={busy || status !== 'ready'} onClick={saveImage}>{t('Uložit obrázek', 'Save image')}</button>
+      <button className="fm-btn-primary" disabled={busy || !!warning || status !== 'ready'} onClick={saveImage}>{t('Uložit obrázek', 'Save image')}</button>
     </>}/>
     <div className="art-workbench">
       <section className="art-stage">
@@ -231,8 +251,10 @@ export default function GraphicsView({files, activeFileId, onToggleSidebar, addN
           <canvas ref={canvas} aria-label={b.title || t('Náhled', 'Preview')} />
         </div>
         <div className="art-readout" role="status">
-          <span className={status === 'overflow' ? 'art-error' : ''}>
-            {status === 'overflow' ? overflow : status === 'empty' ? t('Napiš zadání do chatu', 'Write a prompt in chat') :
+          <span className={status === 'overflow' || status === 'blocked' || portraitError ? 'art-error' : ''}>
+            {status === 'blocked' ? refusal(cs) :
+            status === 'loading' ? (portraitError ? t('3D portréty nejsou dostupné','3D portraits unavailable') : t('Načítám místní portréty…','Loading local portraits…')) :
+            status === 'overflow' ? overflow : status === 'empty' ? t('Napiš zadání do chatu', 'Write a prompt in chat') :
               d.font.replace(' Variable','') + '  ·  ' + d.accent.toUpperCase()}
           </span>
           <span>{d.width} × {d.height} px</span>
@@ -278,27 +300,49 @@ export default function GraphicsView({files, activeFileId, onToggleSidebar, addN
           </div>
           <textarea aria-label={t('Zpráva','Message')} rows={4} maxLength={2000}
             placeholder={draft.turns?.length ? t('Co mám změnit?', 'What should change?') :
-              t('LinkedIn, agentka v černém saku, za ní noční město, logo FrameMind', 'LinkedIn, a female agent with a night skyline, FrameMind branding')}
+              t('LinkedIn, portrét ženy, za ní noční město, logo FrameMind', 'LinkedIn, portrait of a woman, city at night, FrameMind branding')}
             value={message} onChange={e => setMessage(e.target.value)}
             onKeyDown={e => {
               if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); }
             }} />
+          {warning && <p role="alert" className="art-error">{warning}</p>}
           <div className="art-send">
             {draft.turns?.length ? <button onClick={undoPrompt}>↶ {t('Zpět','Undo')}</button> : <span>Shift + Enter ↵</span>}
             <button disabled={!message.trim()} onClick={send}>{draft.turns?.length ? t('Upravit', 'Refine') : t('Vytvořit', 'Create')} ↑</button>
           </div>
           <details>
-            <summary>{t('Co umí místní kresba','Local drawing guide')}</summary>
-            <p>{t('Kombinuj město, hory, les, vodu, slunce, měsíc, hvězdy, déšť, mlhu, paprsky, síť a mřížku. U agentky zkus brýle, culík, mikádo, barvu vlasů nebo saka.',
-              'Combine a city, mountains, forest, water, sun, moon, stars, rain, mist, rays, network or grid. Try glasses, a ponytail, bob, hair or suit color on the agent.')}</p>
+            <summary>{t('Co umí Grafika','Graphics guide')}</summary>
+            <p>{t('Zkus portrét muže nebo ženy, teplé nebo filmové světlo, detail, noční město, hory, les, jezero, měsíc nebo déšť.',
+              'Try a man or woman, warm or cinematic lighting, a close up, city at night, mountains, forest, lake, moon or rain.')}</p>
             <p>{t('Studio rozpoznává konkrétní pokyny bez AI. Pro jiné objekty vlož fotku.',
               'Studio interprets supported instructions without AI. Attach a photo for other subjects.')}</p>
           </details>
         </section>
+        {person ? <section className="art-people">
+          <h2>{t('Fiktivní 3D portrét','Fictional 3D portrait')}</h2>
+          <p className="art-note">{t('Jen oblečené dospělé postavy. Vlastní snímky a loga zůstanou stranou. Export obsahuje označení 3D.',
+            'Clothed adults only. Uploaded images and logos are kept separate. Exports carry a 3D label.')}</p>
+          <label>{t('Postava','Character')}
+            <select value={person} onChange={e=>change({scene:{...b.scene,person:e.target.value as typeof person}})}>
+              <option value="woman">{t('Žena','Woman')}</option><option value="man">{t('Muž','Man')}</option>
+              <option value="any">{t('Střídat','Alternate')}</option>
+            </select>
+          </label>
+          <label className="art-slider">{t('Filmové světlo','Cinematic lighting')}
+            <input type="range" min={0} max={100} value={b.scene.light ?? (12+index*8)}
+              onChange={e=>change({scene:{...b.scene,light:Number(e.target.value)}})}/>
+          </label>
+          <label className="art-slider">{t('Přiblížení','Zoom')}
+            <input type="range" min={100} max={130} value={b.scene.crop ?? 100}
+              onChange={e=>change({scene:{...b.scene,crop:Number(e.target.value)}})}/>
+          </label>
+          <button onClick={()=>change({scene:{...b.scene,agent:false}})}>{t('Odebrat postavu','Remove character')}</button>
+        </section> : <>
         <div className="art-pair">{attach('photo', t('Fotka', 'Photo'))}{attach('logo', 'Logo')}</div>
         {active && <button className="art-use" onClick={() => setAsset('photo',active)}>{t('Použít aktivní fotku', 'Use current photo')}</button>}
         {assets.photo && range('photoSize',t('Velikost fotky','Photo size'),25,100)}
-        {(assets.logo || b.scene?.brand) && range('logoSize',t('Velikost loga','Logo size'),50,180)}
+        </>}
+        {((assets.logo && !person) || b.scene?.brand) && range('logoSize',t('Velikost loga','Logo size'),50,180)}
         <details>
           <summary>{t('Upravit text', 'Edit copy')}</summary>
         <label>{t('Nadpis', 'Headline')}

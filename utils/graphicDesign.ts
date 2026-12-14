@@ -12,12 +12,10 @@ export type Scene = {
   layers: Layer[];
   brand?: boolean;
   agent?: boolean;
-  hair?: 'black' | 'blonde' | 'red' | 'brown';
-  haircut?: 'bob' | 'long' | 'ponytail';
-  suit?: string;
-  glasses?: boolean;
-  glamour?: boolean;
-  outfit?: 'dress' | 'jacket';
+  person?: 'woman' | 'man' | 'any';
+  offset?: number;
+  light?: number;
+  crop?: number;
   secondary?: string;
   plain?: boolean;
   noText?: boolean;
