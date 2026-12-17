@@ -39,7 +39,20 @@ try {
   const headline = await page.locator('h1').first().innerText();
   assert.equal(headline, 'Přehled');
   assert.ok(!headline.includes('.'), 'Main slogan must have no full stops');
-  await capture('home');
+  await capture('start');
+  const click = name => page.getByRole('button', { name, exact: true }).click();
+  await click('Grafika');
+  await click('Pozadí Hory');
+  const prompt = page.getByRole('textbox', { name: 'Zpráva', exact: true });
+  await prompt.fill('Nadpis „Modrá hodina“, podnadpis „Krajina po západu slunce“, text vlevo, hory, les, jezero a měsíc');
+  await prompt.press('Enter');
+  await page.locator('.art-msg').waitFor();
+  await click('Připnout k porovnání');
+  await click('Varianta 2');
+  await page.locator('.art-reference canvas').waitFor();
+  await page.evaluate(() => document.fonts.ready);
+  await page.waitForTimeout(300);
+  await capture('graphics');
   await page.getByRole('button', { name: 'Projekty', exact: true }).click();
   await page.getByRole('heading', { name: 'Projekty', exact: true }).first().waitFor(); await capture('projects');
   await page.getByRole('button', { name: 'Klienti', exact: true }).click();
@@ -93,8 +106,8 @@ try {
   await page.getByRole('button', { name: 'Export 05', exact: true }).click();
   await page.getByRole('radio', { name: 'PNG', exact: true }).waitFor(); await capture('export');
   assert.deepEqual(errors, []);
-  await writeFile(new URL('report.json', output), JSON.stringify({ version, prefix, screenshots: 11, isolatedProfile: true, publicDemoImages: true, mainSloganWithoutFullStops: true, pageErrors: errors }, null, 2));
-  console.log('Eleven current-interface screenshots captured, including focus, grid and original-resolution comparison; heading and page-error checks passed.');
+  await writeFile(new URL('report.json', output), JSON.stringify({ version, prefix, screenshots: 13, isolatedProfile: true, publicDemoImages: true, mainSloganWithoutFullStops: true, pageErrors: errors }, null, 2));
+  console.log('13 screens captured including direct import and graphics comparison. Heading and page-error checks passed.');
 } finally {
   await browser?.close();
   server.kill();
