@@ -434,13 +434,13 @@ body {
   position: relative;
   display: flex;
   width: 100%;
-  min-height: 48px;
+  min-height: 40px;
   align-items: center;
-  gap: 13px;
-  padding: 0 14px;
-  border-radius: 14px;
+  gap: 9px;
+  padding: 0 8px;
+  border-radius: 6px;
   border: 1px solid transparent;
-  font-size: 14.5px;
+  font-size: 13px;
   font-weight: 500;
   color: #a6a6b8;
   text-align: left;
@@ -790,15 +790,39 @@ main :is(.rounded-2xl,.rounded-3xl,.rounded-xl),.fm-panel button { border-radius
 .workbench nav.fm-glass button { height:calc(var(--thumb) - 16px);width:auto;aspect-ratio:3/2 }
 @media(min-width:1024px) {
   .workbench .fm-panel { width:min(var(--panel),34vw) }
-  .studio-active>aside { width:134px; background:#101113 }
-  .studio-active>main { padding-left:134px }
-  .studio-active>aside>button { height:62px;padding:12px;justify-content:center }
-  .studio-active>aside>button span,.studio-active>aside>div:last-child>p { display:none }
-  .studio-active>aside>nav,.studio-active>aside>div:last-child { padding:7px }
-  .studio-active .fm-nav-item { border-radius:4px;padding:8px 4px;gap:6px;font-size:12px }
-  .studio-active .fm-nav-num { width:23px;height:23px }
-  .studio-active nav>div>button { padding:6px;font-size:11px }
-  .studio-active>aside .fm-eyebrow { font-size:10px;padding:0 6px }
+  .studio-shell { --rail:clamp(168px,14vw,208px) }
+  .studio-shell>aside { width:var(--rail); background:#101113 }
+  .studio-shell>main { padding-left:var(--rail) }
+  .studio-shell>aside>button { height:72px; padding:12px; gap:9px }
+  .studio-shell>aside .fm-wordmark { font-size:16px }
+  .studio-shell>aside .fm-eyebrow { font-size:10px }
+  .studio-shell>aside .fm-nav-num { width:23px; height:23px }
+  .studio-shell>aside>div:last-child>p { display:none }
+}
+.studio-home { max-width:1200px; margin:auto; padding:clamp(16px,4vw,60px); color:#f1f3f7 }
+.studio-start { display:grid; grid-template-columns:minmax(0,1.8fr) minmax(260px,1fr); gap:20px }
+.studio-drop {
+  display:flex; flex-direction:column; justify-content:center; align-items:center;
+  text-align:center; min-height:clamp(310px,44vh,510px); padding:32px 16px;
+  border:1px dashed #596272; border-radius:10px; background:#1b1d21;
+}
+.studio-drop.is-dragging,.studio-drop:focus-within { border-color:#90b7ff; background:#192536 }
+.studio-drop.is-dragging>* { pointer-events:none }
+.studio-set,.studio-art { border:1px solid #34383f; border-radius:10px; background:#1b1d21; overflow:hidden }
+.studio-art { text-align:left; display:flex; flex-direction:column; padding-bottom:22px; gap:6px }
+.studio-art canvas { width:100%; min-height:140px; flex:1 1 0; object-fit:cover; margin-bottom:12px }
+.studio-art>span { padding:0 20px }
+.studio-art:hover { border-color:#8cb5ff }
+.studio-contact { display:flex; height:clamp(180px,30vh,350px); background:#0b0c0e; gap:3px }
+.studio-contact>img { flex:1; min-width:0; object-fit:contain }
+.studio-contact>div { display:grid; grid-auto-rows:minmax(0,1fr); width:23%; gap:3px }
+.studio-contact>div img { width:100%; height:100%; object-fit:cover }
+@media(max-width:800px) {
+  .studio-start { grid-template-columns:minmax(0,1fr); gap:14px }
+  .studio-art { display:grid; grid-template-columns:30% 1fr; gap:2px; padding:0 }
+  .studio-art canvas { grid-row:1/3; height:100%; min-height:88px; margin:0 }
+  .studio-art>span { align-self:end; padding:8px 12px 0; font-size:16px }
+  .studio-art>span:last-child { align-self:start; padding:0 12px 10px; font-size:12px }
 }
 .studio-active header { min-height:52px;padding:6px 12px;gap:6px }
 .studio-active header h1 { font-size:17px }
@@ -810,3 +834,9 @@ main :is(.rounded-2xl,.rounded-3xl,.rounded-xl),.fm-panel button { border-radius
 .proof-rail nav button:only-child { max-height:120px }
 .proof-rail nav button:only-child img { object-fit:contain }
 .proof-rail button:focus-visible { outline:2px solid #fff }
+@media (min-width:1024px) and (max-height:760px) {
+  .studio-shell>aside>button { height:56px }
+  .studio-shell>aside>nav { padding:6px 10px }
+  .studio-shell>aside>nav>div+div { margin-top:12px }
+  .studio-shell>aside .fm-nav-item { min-height:34px }
+}

@@ -8,6 +8,7 @@ import { downloadBlob } from '../utils/fileSave';
 import { applyEditsAndExport } from '../utils/imageProcessor';
 import { confirmAction } from '../utils/confirmAction';
 import Header from './Header';
+import { ScenePicker } from './ScenePreview';
 import './graphics.css';
 
 type Props = {
@@ -64,9 +65,18 @@ export default function GraphicsView({files, activeFileId, onToggleSidebar, addN
   const [message,setMessage] = useState('');
   const conversation = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
+  const comparison = useRef<HTMLCanvasElement>(null);
+  const [reference, setReference] = useState<number | null>(null);
   const strip = useRef<HTMLDivElement>(null);
   const { brief: b, index } = draft;
   const d = design(b, index);
+  const comparing = reference !== null && reference !== index;
+  useLayoutEffect(() => {
+    if (comparison.current && comparing && !busy) {
+      paint(comparison.current, b, reference, assets, 960);
+    }
+  }, [assets, b, reference, comparing, busy]);
+  useEffect(() => { setReference(null); }, [b.seed]);
   const active = files.find(f => f.id === activeFileId);
   const change = (patch: Partial<Brief>) => setDraft(prev => ({ ...prev, brief: { ...prev.brief, ...patch } }));
 
@@ -227,8 +237,15 @@ export default function GraphicsView({files, activeFileId, onToggleSidebar, addN
     </>}/>
     <div className="art-workbench">
       <section className="art-stage">
-        <div className="art-preview">
-          <canvas ref={canvas} aria-label={b.title || t('Náhled', 'Preview')} />
+        <div className={'art-stage-images' + (comparing ? ' is-pair' : '')}>
+          <div className="art-preview">
+            <canvas ref={canvas} aria-label={b.title || t('Náhled', 'Preview')} />
+            {comparing && <span>{t('K exportu', 'Export')} · {index + 1}</span>}
+          </div>
+          {comparing && <div className="art-preview art-reference">
+            <canvas ref={comparison} aria-label={t('Připnutá varianta', 'Pinned variation')} />
+            <span>{t('Připnuto', 'Pinned')} · {reference + 1}</span>
+          </div>}
         </div>
         <div className="art-readout" role="status">
           <span className={status === 'overflow' ? 'art-error' : ''}>
@@ -240,6 +257,10 @@ export default function GraphicsView({files, activeFileId, onToggleSidebar, addN
         <div className="art-choices">
           <div className="art-readout">
             <h2>{t('Varianty', 'Variations')} · {index + 1} / {variants.length}</h2>
+            <button disabled={busy || (reference === null && status !== 'ready')} aria-pressed={reference !== null}
+              onClick={() => setReference(reference === null ? index : null)}>
+              {reference === null ? t('Připnout k porovnání', 'Pin to compare') : t('Odepnout', 'Unpin') + ' · ' + (reference + 1)}
+            </button>
             {previous && <button disabled={busy} onClick={() => {
               setDraft(prev => ({ ...prev, brief:{...prev.brief,seed:previous.seed}, index:previous.index }));
               setPrevious(undefined);
@@ -252,10 +273,11 @@ export default function GraphicsView({files, activeFileId, onToggleSidebar, addN
               setDraft(prev => ({...prev, index:0}));
             }}>{t('Vytvořit dalších 10', 'Generate 10 more')} ↻</button>
           </div>
+          {reference === index && <p className="px-4 pb-2 text-xs text-ink-300">{t('Vyber další variantu pro porovnání', 'Select another variation to compare')}</p>}
           <div className="art-strip custom-scrollbar" ref={strip}>
             {variants.map(i => <button key={i} disabled={busy} aria-pressed={i === index}
               aria-label={t('Varianta ', 'Variation ') + (i + 1)} onClick={() => setDraft(prev => ({ ...prev, index: i }))}>
-              <canvas />{bad.includes(i) && <span title={overflow}>!</span>}
+              <canvas />{reference === i && <small>{t('Připnuto', 'Pinned')}</small>}{bad.includes(i) && <span title={overflow}>!</span>}
               {similar.includes(i) && <span title={t('Velmi podobná varianta','Very similar variation')}>≈</span>}
             </button>)}
           </div>
@@ -276,7 +298,7 @@ export default function GraphicsView({files, activeFileId, onToggleSidebar, addN
               <p>{turn.reply}</p>
             </div>)}
           </div>
-          <textarea aria-label={t('Zpráva','Message')} rows={4} maxLength={2000}
+          <textarea aria-label={t('Zpráva','Message')} rows={3} maxLength={2000}
             placeholder={draft.turns?.length ? t('Co mám změnit?', 'What should change?') :
               t('LinkedIn, agentka v černém saku, za ní noční město, logo FrameMind', 'LinkedIn, a female agent with a night skyline, FrameMind branding')}
             value={message} onChange={e => setMessage(e.target.value)}
@@ -299,6 +321,7 @@ export default function GraphicsView({files, activeFileId, onToggleSidebar, addN
         {active && <button className="art-use" onClick={() => setAsset('photo',active)}>{t('Použít aktivní fotku', 'Use current photo')}</button>}
         {assets.photo && range('photoSize',t('Velikost fotky','Photo size'),25,100)}
         {(assets.logo || b.scene?.brand) && range('logoSize',t('Velikost loga','Logo size'),50,180)}
+        <ScenePicker brief={b} cs={cs} change={change} />
         <details>
           <summary>{t('Upravit text', 'Edit copy')}</summary>
         <label>{t('Nadpis', 'Headline')}

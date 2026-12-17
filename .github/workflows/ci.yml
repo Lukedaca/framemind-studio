@@ -28,6 +28,10 @@ jobs:
 
       - name: Desktop frontend verification
         run: npm run build:desktop
+      - name: Check import, graphics and culling offline
+        env:
+          STUDIO_CAPTURE_BROWSER: /usr/bin/google-chrome
+        run: node scripts/studio-workflow-smoke.mjs
       - name: Capture current release interface with public demo images
         env:
           STUDIO_CAPTURE_BROWSER: /usr/bin/google-chrome

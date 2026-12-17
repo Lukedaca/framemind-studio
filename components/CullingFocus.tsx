@@ -8,7 +8,7 @@ export const FOCUS_COLORS: Record<CullingDecision, string> = { keep: '#2fd17d', 
 const KEYS: Record<CullingDecision, string> = { keep: 'K', review: 'R', reject: 'X' };
 const DECISIONS: CullingDecision[] = ['keep', 'review', 'reject'];
 
-export type FocusFilter = 'all' | 'review' | 'reject' | 'keep' | 'undecided' | 'picks';
+export type FocusFilter = 'all' | 'review' | 'reject' | 'keep' | 'undecided' | 'picks' | 'audit';
 
 interface CullingFocusProps {
   cs: boolean;
@@ -24,6 +24,7 @@ interface CullingFocusProps {
   onApproved: ()=>void;
   files: UploadedFile[];
   visibleFiles: UploadedFile[];
+  auditCount: number;
   results: Map<string, CullingResult>;
   currentId: string;
   target: CullingOutputTarget;
@@ -179,7 +180,11 @@ const CullingFocus: React.FC<CullingFocusProps> = props => {
       <section aria-label={file?.file.name ?? tr('cull_title')} className="proof relative min-w-0 flex-1 overflow-hidden">
         {!file ? (
           <div className="flex h-full flex-col items-center justify-center gap-4 p-8 text-center">
-            <p className="font-display text-2xl text-ink-100">{tr('cull_focus_empty_filter')}</p>
+            <p role="status" className="font-display text-2xl text-ink-100">{filter === 'audit'
+              ? (cs ? 'Všechny návrhy jsou prověřené' : 'All suggestions checked') : tr('cull_focus_empty_filter')}</p>
+            {filter === 'audit' && countByDecision.review > 0 && <button className="fm-btn-ghost" onClick={() => onFilterChange('review')}>
+              {cs ? 'Vrátit se k odloženým' : 'Revisit deferred photos'} · {countByDecision.review}
+            </button>}
             <div className="flex flex-wrap justify-center gap-2.5">
               <button className="fm-btn-ghost px-5" onClick={() => onFilterChange('all')}>{tr('cull_focus_show_all')}</button>
               {props.onContinue && <button className="fm-btn-primary px-6" onClick={props.onContinue} disabled={busy}>{tr('cull_focus_finish_now')} →</button>}
@@ -347,6 +352,13 @@ const CullingFocus: React.FC<CullingFocusProps> = props => {
               {DECISIONS.map(d => <span key={d} style={{ width: files.filter(f => results.get(f.id)?.manualDecision === d).length / Math.max(1, files.length) * 100 + '%', background: FOCUS_COLORS[d] }} />)}
             </div>
           </div>
+          {(props.auditCount > 0 || filter === 'audit') && <>
+            <button type="button" className="fm-btn-ghost w-full text-xs" aria-pressed={filter === 'audit'}
+              onClick={() => onFilterChange(filter === 'audit' ? 'all' : 'audit')}>
+              {filter === 'audit' ? (cs ? 'Ukončit kontrolu' : 'Exit check') : (cs ? 'Prověřit návrhy' : 'Check suggestions')} · {props.auditCount}
+            </button>
+            <p className="text-[11px] text-ink-300">{cs ? 'Nejprve nejisté snímky, pak návrhy na vyřazení' : 'Uncertain photos first, then suggested rejects'}</p>
+          </>}
           <div className="flex flex-col gap-1 pt-1 max-md:flex-row max-md:flex-wrap" role="group" aria-label={tr('cull_filter_all')}>
             {filterChips.map(chip => (
               <button
