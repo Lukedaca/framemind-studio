@@ -7,14 +7,22 @@
 </div>
 
 FrameMind Studio je open-source aplikace pro lokální provoz na vlastním počítači.
-[Stáhnout FrameMind Studio 0.2.0 APEX pro Windows x64](https://github.com/Lukedaca/framemind-studio/releases/tag/v0.2.0) · [Změny a SHA-256](docs/releases/0.2.0.md)
+[Stáhnout FrameMind Studio 0.2.1 pro Windows x64](https://github.com/Lukedaca/framemind-studio/releases/tag/v0.2.1) · [Změny a SHA-256](docs/releases/0.2.1.md)
 
 Director seskupí související záběry. Klávesou K fotku ponecháte, R ji vrátíte ke kontrole
 a X vyřadíte. **Upravit vybrané** otevře jen vaše ruční volby K. Import a culling používají
 u RAW vložený JPEG. V editoru můžete podporovaný originál vyvolat přes LibRaw do 8bitové
 pracovní kopie sRGB. Původní soubor zůstane beze změny.
 
-![Director ve FrameMind Studiu 0.2.0](demo-screenshots/studio-v020-20261213-director.webp)
+Fotky můžete přetáhnout rovnou do Přehledu. Jedna se otevře v editoru, sada ve Výběru.
+Po analýze otevřete **Prověřit návrhy**. Nejdřív projdete nejisté záběry, potom návrhy
+na vyřazení. Ruční volby zůstanou zachované.
+
+**Grafika** funguje i bez fotek. Zvolte pozadí, změňte vrstvy a připněte jednu z deseti
+variant k porovnání. Do PNG nebo JPEG uložíte aktivní návrh. V režimu 3D portrétů Studio
+používá přibalené fiktivní postavy a vynechá uživatelské fotografie i loga.
+
+![Director ve FrameMind Studiu 0.2.1](demo-screenshots/studio-v021-20261217-director.webp)
 Autorem a správcem je [Lukáš Drštička (Lukedaca)](https://github.com/Lukedaca).
 
 **Vše běží v počítači:** Studio nepoužívá modely strojového učení, cloudové služby
@@ -30,13 +38,13 @@ Desktopová verze používá **Tauri 2, Rust a Microsoft WebView2**. Rozhraní v
 je zabalené v samostatném okně aplikace. Instalovaná aplikace nepotřebuje spouštět
 Vite, terminál ani externí prohlížeč.
 
-**Klientské vydání zatím není dostupné.** Balíček 0.2.0 v
-[GitHub Releases](https://github.com/Lukedaca/framemind-studio/releases/tag/v0.2.0) je nepodepsaný
+**Klientské vydání zatím není dostupné.** Balíček 0.2.1 v
+[GitHub Releases](https://github.com/Lukedaca/framemind-studio/releases/tag/v0.2.1) je nepodepsaný
 vývojový náhled. Nedoporučujeme jej distribuovat klientům. Windows může zobrazit
 SmartScreen nebo instalaci zablokovat; vypínání ochrany není součástí instalačního postupu.
 
 Uživatel nepotřebuje Git, Node.js ani Rust. Instalátor obsahuje offline instalační
-program WebView2 pro počítače, kde runtime chybí; proto má přibližně 303 MB.
+program WebView2 pro počítače, kde runtime chybí; proto má přibližně 309 MB.
 Instalace je pro současného uživatele; aplikace má zástupce a standardní odinstalaci.
 Pro přípravu klientského vydání je nutný důvěryhodný podpis vydavatele.
 Podpis ověřuje původ a integritu souboru; sám negarantuje okamžité odstranění
@@ -44,11 +52,11 @@ varování SmartScreen. [Oficiální vysvětlení Microsoftu](https://learn.micr
 Vydání pro macOS a Linux nebyla sestavena ani ověřena.
 
 Podrobnosti o sestavení, datech a ověření: [docs/desktop.md](docs/desktop.md).
-[Novinky ve verzi 0.2.0](docs/releases/0.2.0.md) · [Předchozí verze 0.1.9](docs/releases/0.1.9.md)
+[Novinky ve verzi 0.2.1](docs/releases/0.2.1.md) · [Předchozí verze 0.2.0](docs/releases/0.2.0.md)
 Navazuje na [0.1.7](docs/releases/0.1.7.md) (lokální automatika a výběr fotku po fotce), adaptivní retuš, klonovací a hojivý štětec, celé originály a označení hlavního motivu.
 Přehled dokumentace: [docs/README.md](docs/README.md).
 
-[Jedenáct snímků rozhraní](demo-screenshots/README.md) ukazuje verzi 0.2.0 v Chromiu na veřejných ukázkových fotkách.
+[Třináct snímků rozhraní](demo-screenshots/README.md) ukazuje verzi 0.2.1 v Chromiu na veřejných ukázkových fotkách.
 
 ## Vývoj a spuštění ze zdrojů
 
@@ -312,7 +320,7 @@ Při odinstalaci je odstranění dat samostatná volba.
 - Vyvolání RAW používá 16bitový mezivýsledek a 8bitovou pracovní kopii sRGB. Opakované vyvolání po potvrzení nahradí retuš a pixelový ořez.
   Soubor bez použitelného vloženého JPEG nemusí jít importovat.
 - Nejsou zde uživatelské účty, serverové úložiště ani synchronizace.
-- Ve verzi 0.2.0 prošla kontrola typů a 219 testů ve 29 souborech. Ve Windows jsme ověřili jeden CR2, histogram, druhé okno a export. V Chromiu prošel Director a vrstvy retuše.
+- Verze 0.2.1 prošla kontrolou typů a 242 testy ve 32 souborech. [Rozsah ověření](docs/releases/0.2.1.md)
 - Instalaci na čistých Windows ani přesnost napříč žánry a fotoaparáty jsme neověřili.
 - Retuš bez modelu není ověřená na všech typech scén; velké složité oblasti mohou vyžadovat ruční dokončení.
 

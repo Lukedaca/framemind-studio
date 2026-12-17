@@ -1,6 +1,6 @@
 # Unreleased
 
-Current Windows preview · [FrameMind Studio 0.2.0](0.2.0.md)
+Current Windows preview · [FrameMind Studio 0.2.1](0.2.1.md)
 
 ## Archived development log before 0.1.7
 
