@@ -67,6 +67,9 @@
 .art-send { display:flex; align-items:center; justify-content:space-between; margin-top:8px; color:#aab1bf; font-size:11px }
 .art-send button:last-child { background:#285abe; color:white; padding:8px 16px; border-radius:6px; font-weight:600; font-size:13px }
 .art-send button:disabled { opacity:.55 }
+.art-chat .art-error { color:#ffb6a4 }
+.art-people { margin-top:12px; padding-top:14px; border-top:1px solid #34383e }
+.art-people h2 { font-weight:650; margin-bottom:5px }
 .art-controls .art-chat details { margin:9px 0; padding:4px 0; color:#bfc7d6; border:none; font-size:12px }
 @media (max-width:760px) {
   .art-workbench { grid-template-columns:100%; grid-template-rows:minmax(250px,51%) minmax(0,1fr) }

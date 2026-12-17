@@ -47,15 +47,29 @@ try {
     await page.locator('.art-msg').last().waitFor();
     assert.equal(await page.locator('.art-msg').last().textContent(),message);
   };
-  await chat('vytvoř thumbnail se sexy agentkou a firemní identitou FrameMind');
+  await chat('Vytvoř thumbnail s portrétem ženy a firemní identitou FrameMind');
   await page.waitForFunction(() => document.querySelector('.art-readout')?.textContent.includes('#793CFF'));
   const original = await surface.evaluate(c=>c.toDataURL());
+  assert.equal(await page.locator('.art-file input').count(),0);
+  for (const text of ['sexy agentka','Vyměň obličej podle fotografie']) {
+    await field('Zpráva').fill(text);
+    await field('Zpráva').press('Enter');
+    await page.locator('.art-chat [role=alert]').waitFor();
+    assert.ok(await save.isDisabled());
+    assert.equal(await surface.evaluate(c=>c.toDataURL()),original);
+    assert.equal(await page.locator('.art-msg').count(),1);
+  }
+  await chat('Filmové světlo');
+  assert.ok(await save.isEnabled());
+  assert.notEqual(await surface.evaluate(c=>c.toDataURL()),original);
+  await page.locator('.art-send button').first().click();
+  assert.equal(await surface.evaluate(c=>c.toDataURL()),original);
   if (!cdp) {
     await mkdir('output/playwright',{recursive:true});
     await page.screenshot({path:'output/playwright/graphics-chat.png'});
   }
   assert.ok(await save.isEnabled());
-  await chat('Bez brýlí, blond vlasy, červené sako, přidej déšť');
+  await chat('Detail, přidej déšť');
   assert.notEqual(await surface.evaluate(c=>c.toDataURL()),original);
   await page.locator('.art-send button').first().click();
   assert.equal(await surface.evaluate(c=>c.toDataURL()),original);
@@ -73,6 +87,8 @@ try {
   const a = await fieldPixels();
   await field('Nadpis').fill('Česká krajina');
   assert.equal(await fieldPixels(),a);
+  await field('Nadpis').fill('deepfake');
+  assert.ok(await save.isDisabled());
   await field('Nadpis').fill(title);
   const variants = new Set();
   for (let i=1;i<=10;i++) {
@@ -131,6 +147,12 @@ try {
     await button('Odebrat Logo').waitFor();
     await page.getByText('Upravit text',{exact:true}).click();
     assert.equal(await field('Nadpis').inputValue(),title);
+    await chat('Portrét muže');
+    await page.waitForFunction(() => document.querySelector('.art-readout')?.textContent.includes('#D6A147'));
+    assert.equal(await page.locator('.art-file input').count(),0);
+    assert.ok(await surface.evaluate(c => !c.getContext('2d').getImageData(0,0,c.width,c.height).data
+      .some((value,i,p)=>i%4===0 && value===255 && p[i+1]===0 && p[i+2]===175)));
+    await page.locator('.art-send button').first().click();
     assert.ok(await surface.evaluate(c => {
       const ctx=c.getContext('2d');
       const marker = x => ctx.getImageData(x,0,1,c.height).data.some((v,i,p) => i%4===0 && v===255 && p[i+1]===0 && p[i+2]===175);

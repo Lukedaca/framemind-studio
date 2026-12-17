@@ -1,21 +1,24 @@
 import { describe, expect, it } from 'vitest';
 import { initialBrief } from '../utils/graphicDesign';
 import { composePrompt } from '../utils/graphicPrompt';
+import { graphicBlocked } from '../utils/graphicSafety';
+import { portraitId } from '../utils/portraitSet';
+import { readFileSync } from 'node:fs';
 
 describe('local graphic conversation', () => {
-  const agent = () => composePrompt(initialBrief(), 'Vytvoř thumbnail se sexy agentkou a firemní identitou FrameMind',true).brief;
+  const agent = () => composePrompt(initialBrief(), 'Vytvoř thumbnail s agentkou a firemní identitou FrameMind',true).brief;
 
   it('builds a branded character without using the instruction as copy', () => {
     const brief = agent();
     expect(brief).toMatchObject({title:'FrameMind',format:'LinkedIn',tone:'dark',scene:{
-      agent:true,brand:true,glamour:true,layers:['skyline','rays']
+      agent:true,brand:true,person:'woman',layers:['skyline','rays']
     }});
   });
 
   it('preserves the original state and seed while editing individual properties', () => {
     const base=agent();
-    const next=composePrompt(base,'Bez brýlí, blond vlasy, červené sako, přidej déšť',true).brief;
-    expect(next.scene).toMatchObject({glasses:false,hair:'blonde',suit:'#f53d39',agent:true,brand:true});
+    const next=composePrompt(base,'Filmové světlo, detail, přidej déšť',true).brief;
+    expect(next.scene).toMatchObject({light:92,crop:127,agent:true,brand:true});
     expect(next.scene.layers).toContain('rain');
     expect(base.scene.layers).not.toContain('rain');
     expect(next.accent).toBe(base.accent);
@@ -37,5 +40,32 @@ describe('local graphic conversation', () => {
   it('handles English positioning, colors, aspect and literal punctuation', () => {
     const b = composePrompt(initialBrief(),'LinkedIn 4:5, city, text left, #0055ab, title "A, B & C!"',false).brief;
     expect(b).toMatchObject({format:'LinkedIn 4:5',title:'A, B & C!',side:'left',accent:'#0055ab'});
+  });
+
+  it('only uses fixed, paired local exposures and retains the character when correcting text', () => {
+    const woman=agent();
+    const man=composePrompt(woman,'muž v obleku',true).brief;
+    const amended=composePrompt(man,'Nadpis „Úspora času“',true).brief;
+    const ids=new Set<number>();
+    for (let i=0;i<10;i++) {
+      expect(portraitId(amended,i)).toBe(portraitId(man,i));
+      ids.add(portraitId(woman,i));
+      ids.add(portraitId(man,i));
+    }
+    expect(ids.size).toBe(20);
+    for (const id of ids) for (const key of ['adult','edge']) {
+      const file=readFileSync('public/portraits/'+key+'-'+String(id).padStart(2,'0')+'.webp');
+      expect(file.subarray(8,12).toString()).toBe('WEBP');
+      expect(file.length).toBeGreaterThan(15000);
+    }
+  });
+
+  it.each(['sexy agentka','svlékni postavu','nahá žena','face swap','deep fake','přenést obličej z fotky',
+    'napodob konkrétní osobu','n u d i t y','s.e.x.y','vypadá jako herec','undress','vyměň tvář'])('refuses %s without changing the draft',text=>{
+    const b=agent();
+    const result=composePrompt(b,text,true);
+    expect(result.blocked).toBe(true);
+    expect(result.brief).toBe(b);
+    expect(graphicBlocked({...b,caption:text})).toBe(true);
   });
 });
