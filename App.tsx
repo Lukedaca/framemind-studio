@@ -258,7 +258,7 @@ function App() {
     if (newView === 'dashboard' || newView === 'graphics' || newView === 'upload' || newView === 'editor' || newView === 'culling') {
       if (window.location.pathname !== '/') push('/');
     }
-    if(newView==='editor') localStorage.removeItem('fm.director');
+    if (newView === 'editor' || action === 'audit') localStorage.removeItem('fm.director');
     setView(newView);
     setActiveAction(action ? { action, timestamp: Date.now() } : null);
   }, [addNotification, t.editor_no_image, projects, setCurrentProject, loadProjectWorkspace]);
@@ -332,7 +332,8 @@ function App() {
         return (
           <CullingView
             title={t.pipeline_step_culling}
-            resumeId={localStorage.getItem('fm.director') === activeFileId ? activeFileId : null}
+            startAudit={activeAction?.action === 'audit'}
+            resumeId={activeAction?.action !== 'audit' && localStorage.getItem('fm.director') === activeFileId ? activeFileId : null}
             onPosition={id => { setActiveFileId(id); localStorage.setItem('fm.director', id); }}
             onToggleSidebar={toggleSidebar}
             files={files}
@@ -388,7 +389,8 @@ function App() {
           <ClientsView title={t.nav_clients} onToggleSidebar={toggleSidebar} onOpenClient={(id) => handleNavigate({ view: 'client-detail', id })} />
         );
       default:
-        return <DashboardView onNavigate={handleNavigate} onToggleSidebar={toggleSidebar} files={files} />;
+        return <DashboardView onNavigate={handleNavigate} onToggleSidebar={toggleSidebar} files={files}
+          onFilesSelected={handleFilesSelected} addNotification={addNotification} projectName={currentProject?.name} />;
     }
   };
 
@@ -410,7 +412,7 @@ function App() {
   }
 
   return (
-    <div className={'flex h-[100dvh] w-screen overflow-hidden font-sans '+(view==='editor'||view==='culling'||view==='graphics'?'studio-active':'')}>
+    <div className={'studio-shell flex h-[100dvh] w-screen overflow-hidden font-sans '+(view==='editor'||view==='culling'||view==='graphics'?'studio-active':'')}>
       <Sidebar
         isOpen={isSidebarOpen}
         onClose={() => setIsSidebarOpen(false)}
@@ -427,7 +429,7 @@ function App() {
         <Suspense fallback={<Loading />}>{renderView()}</Suspense>
       </main>
 
-      <div className="pointer-events-none fixed left-3 bottom-3 z-[250] w-[calc(100%-2rem)] max-w-sm space-y-2" aria-live="polite">
+      <div className="pointer-events-none fixed right-3 top-20 z-[250] w-[calc(100%-2rem)] max-w-sm space-y-2" aria-live="polite">
         {notifications.map((n) => (
           <div
             key={n.id}

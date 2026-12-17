@@ -99,8 +99,8 @@ const Sidebar = ({ isOpen, onClose, onNavigate, currentView, activeAction, fileC
         onClick={onClose}
       />
       <aside
-        className={`fixed left-0 top-0 z-50 flex h-full w-72 flex-col border-r border-hairline bg-ink-950 transition-transform duration-300 lg:translate-x-0 ${
-          isOpen ? 'translate-x-0' : '-translate-x-full'
+        className={`fixed left-0 top-0 z-50 flex h-full w-72 flex-col border-r border-hairline bg-ink-950 lg:visible lg:translate-x-0 ${
+          isOpen ? 'translate-x-0' : 'invisible -translate-x-full'
         }`}
         style={{ backgroundImage: 'linear-gradient(180deg, rgba(255,255,255,0.025), rgba(255,255,255,0) 40%)' }}
       >
@@ -118,14 +118,15 @@ const Sidebar = ({ isOpen, onClose, onNavigate, currentView, activeAction, fileC
           </span>
         </button>
 
-        <nav className="custom-scrollbar flex-1 space-y-8 overflow-y-auto px-4 py-4" aria-label={t.pipeline_workflow}>
+        <nav className="custom-scrollbar flex-1 space-y-5 overflow-y-auto px-3 py-3" aria-label={t.nav_studio_section}>
+          <div className="space-y-1">{studio.slice(0, 2).map(row)}</div>
           <div>
-            <p className="fm-eyebrow mb-3 px-3">{t.pipeline_workflow}</p>
-            <div className="space-y-1">{workflow.map(row)}</div>
+            <p className="fm-eyebrow mb-2 px-2">{language === 'cs' ? 'Fotky' : 'Photos'}{fileCount > 0 && ' · ' + fileCount}</p>
+            <div className="space-y-1">{(fileCount ? workflow : workflow.slice(0, 1)).map(row)}</div>
             <button
               onClick={onClearWorkspace}
               disabled={!hasWorkspace || clearPending}
-              className="mt-3 flex min-h-11 w-full items-center gap-3 rounded-2xl px-4 text-left text-[13px] text-ink-400 transition-colors hover:bg-white/[0.04] hover:text-ink-100 disabled:opacity-35"
+              className="mt-2 flex min-h-9 w-full items-center gap-2 rounded-md px-2 text-left text-xs text-ink-400 transition-colors hover:bg-white/[0.04] hover:text-ink-100 disabled:opacity-35"
               title={t.workspace_clear_hint}
             >
               <svg viewBox="0 0 20 20" className="h-[18px] w-[18px] flex-shrink-0" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden>
@@ -135,13 +136,13 @@ const Sidebar = ({ isOpen, onClose, onNavigate, currentView, activeAction, fileC
             </button>
           </div>
           <div>
-            <p className="fm-eyebrow mb-3 px-3">{t.nav_studio_section}</p>
-            <div className="space-y-1">{studio.map(row)}</div>
+            <p className="fm-eyebrow mb-2 px-2">{language === 'cs' ? 'Správa' : 'Manage'}</p>
+            <div className="space-y-1">{studio.slice(2).map(row)}</div>
           </div>
         </nav>
 
-        <div className="space-y-3 border-t border-hairline p-5">
-          {currentView !== 'graphics' && (currentView !== 'editor' || fileCount === 0) && <div className={`px-1 text-[12px] leading-snug ${storageStatus === 'error' ? 'text-[#ffb3c0]' : 'text-ink-400'}`} role="status" aria-live="polite">
+        <div className="space-y-2 border-t border-hairline p-3">
+          {(storageStatus === 'error' || (currentView !== 'graphics' && (currentView !== 'editor' || fileCount === 0))) && <div className={`px-1 text-[12px] leading-snug ${storageStatus === 'error' ? 'text-[#ffb3c0]' : 'text-ink-400'}`} role="status" aria-live="polite">
             {storageStatus === 'error' ? t.storage_save_failed : storageStatus === 'saving' ? t.storage_saving : t.storage_saved}
             {storageStatus === 'error' && <button onClick={retryStorage} className="mt-1 block underline">{t.storage_retry}</button>}
           </div>}

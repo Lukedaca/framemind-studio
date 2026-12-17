@@ -4,7 +4,8 @@ import Header from './Header';
 import { isRawFile, processRawFile, RAW_EXTENSIONS_STRING } from '../utils/rawProcessor';
 import { useTranslation } from '../contexts/LanguageContext';
 
-interface UploadViewProps {
+export interface UploadViewProps {
+  embedded?: boolean;
   onFilesSelected: (files: File[], importMode?: 'append' | 'replace') => void;
   projectName?: string;
   title: string;
@@ -21,9 +22,10 @@ const UploadView: React.FC<UploadViewProps> = ({
   onToggleSidebar,
   addNotification,
   existingCount = 0,
+  embedded = false,
   defaultImportMode = 'append',
 }) => {
-  const { t } = useTranslation();
+  const { t, language } = useTranslation();
   const [importMode, setImportMode] = useState<'append' | 'replace'>(defaultImportMode);
   useEffect(() => { setImportMode(defaultImportMode); }, [defaultImportMode]);
   const [isDragging, setIsDragging] = useState(false);
@@ -32,7 +34,9 @@ const UploadView: React.FC<UploadViewProps> = ({
   // RAW soubory čekající na konverzi. showDirectoryPicker vyžaduje čerstvou
   // user activation — z change eventu file inputu ho volat NEJDE (SecurityError),
   // proto mezikrok s tlačítkem: klik = nová aktivace = picker projde.
-  const [pendingRawFiles, setPendingRawFiles] = useState<File[] | null>(null);
+  const [pending, setPending] = useState<File[] | null>(null);
+  const pendingRawFiles = pending?.filter(f => isRawFile(f));
+  const otherCount = (pending?.length ?? 0) - (pendingRawFiles?.length ?? 0);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const handleDragEnter = useCallback((e: React.DragEvent<HTMLDivElement>) => {
@@ -53,24 +57,19 @@ const UploadView: React.FC<UploadViewProps> = ({
   }, []);
 
   const processFiles = (incomingFiles: File[]) => {
-      const rawFiles = incomingFiles.filter(f => isRawFile(f));
-      const normalFiles = incomingFiles.filter(f => !isRawFile(f));
-
-      // Normální soubory rovnou do editoru/výběru
-      if (normalFiles.length > 0) {
-          onFilesSelected(normalFiles, existingCount > 0 ? importMode : 'append');
-      }
-
-      // RAW soubory → mezikrok s volbou (konverze startuje až kliknutím)
-      if (rawFiles.length > 0) {
-          setPendingRawFiles(rawFiles);
+      // Navigate only once, after the RAW choice, even for mixed batches.
+      if (incomingFiles.some(f => isRawFile(f))) {
+          setPending(incomingFiles);
+      } else if (incomingFiles.length > 0) {
+          onFilesSelected(incomingFiles, existingCount > 0 ? importMode : 'append');
       }
   };
 
   const convertRawFiles = async (rawFiles: File[], dirHandle: any | null) => {
-      setPendingRawFiles(null);
+      const batch = pending ?? rawFiles;
+      setPending(null);
       setIsProcessing(true);
-      const convertedFiles: File[] = [];
+      const convertedFiles = new Map<File, File>();
       let errors = 0;
 
       for (let i = 0; i < rawFiles.length; i++) {
@@ -86,7 +85,7 @@ const UploadView: React.FC<UploadViewProps> = ({
                   await writable.close();
               }
 
-              convertedFiles.push(convertedFile);
+              convertedFiles.set(file, convertedFile);
           } catch (error: any) {
               errors++;
               if (addNotification) {
@@ -98,20 +97,23 @@ const UploadView: React.FC<UploadViewProps> = ({
       setIsProcessing(false);
       setProcessingStatus('');
 
-      if (convertedFiles.length > 0) {
+      if (convertedFiles.size > 0) {
           if (addNotification) {
               addNotification(
                   dirHandle
-                      ? `${convertedFiles.length} RAW → JPEG uloženo do ${dirHandle.name}/`
-                      : `${convertedFiles.length} RAW → JPEG převedeno.`,
+                  ? `${convertedFiles.size} RAW → JPEG · ${dirHandle.name}/`
+                  : `${convertedFiles.size} RAW → JPEG`,
                   'info'
               );
           }
-          onFilesSelected(convertedFiles, existingCount > 0 ? importMode : 'append');
       } else if (errors > 0) {
           if (addNotification) {
               addNotification('Konverze RAW souborů selhala.', 'error');
           }
+      }
+      const ready = batch.flatMap(f => isRawFile(f) ? convertedFiles.get(f) ?? [] : f);
+      if (ready.length) {
+          onFilesSelected(ready, existingCount > 0 ? importMode : 'append');
       }
   };
 
@@ -138,7 +140,7 @@ const UploadView: React.FC<UploadViewProps> = ({
   // @ts-ignore - File System Access API
   const folderPickerSupported = typeof window !== 'undefined' && !!window.showDirectoryPicker;
 
-  const handleDrop = useCallback((e: React.DragEvent<HTMLDivElement>) => {
+  const handleDrop = (e: React.DragEvent<HTMLDivElement>) => {
     e.preventDefault();
     e.stopPropagation();
     setIsDragging(false);
@@ -147,7 +149,7 @@ const UploadView: React.FC<UploadViewProps> = ({
       processFiles(files);
       e.dataTransfer.clearData();
     }
-  }, [onFilesSelected, addNotification]);
+  };
   
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files.length > 0) {
@@ -163,9 +165,9 @@ const UploadView: React.FC<UploadViewProps> = ({
   };
 
   return (
-    <div className="flex h-full w-full flex-col">
-      <Header title={title} eyebrow={projectName} onToggleSidebar={onToggleSidebar} />
-      <div className="flex w-full flex-1 items-center justify-center p-4 sm:p-10">
+    <div className={embedded ? 'flex min-w-0 flex-col' : 'flex h-full w-full flex-col overflow-y-auto'}>
+      {!embedded && <Header title={title} eyebrow={projectName} onToggleSidebar={onToggleSidebar} />}
+      <div className={'flex w-full flex-1 items-center justify-center ' + (embedded ? '' : 'p-4 sm:p-10')}>
         {isProcessing ? (
           <div className="fm-surface flex flex-col items-center rounded-3xl px-12 py-14 text-center animate-fade-in">
             <span className="fm-spinner mb-6 h-6 w-6" />
@@ -179,16 +181,17 @@ const UploadView: React.FC<UploadViewProps> = ({
               {pendingRawFiles.length}× RAW ({pendingRawFiles.slice(0, 3).map(f => f.name).join(', ')}{pendingRawFiles.length > 3 ? '…' : ''})
             </p>
             <p className="mb-8 mt-2 text-sm leading-relaxed text-ink-400">{t.upload_raw_pending_desc}</p>
-            <div className="flex flex-col justify-center gap-3 sm:flex-row">
+            {otherCount > 0 && <p className="mb-4 text-sm">{language === 'cs' ? 'Další fotky v sadě' : 'Other photos in this batch'} · {otherCount}</p>}
+            <div className="flex flex-wrap justify-center gap-3">
               {folderPickerSupported && (
                 <button onClick={handleConvertWithFolder} className="fm-btn-primary px-5">{t.upload_raw_convert_save}</button>
               )}
               <button onClick={handleConvertOnly} className="fm-btn-ghost">{t.upload_raw_convert_only}</button>
-              <button onClick={() => setPendingRawFiles(null)} className="fm-icon-btn w-auto px-4 text-[13px]">{t.upload_raw_cancel}</button>
+              <button onClick={() => setPending(null)} className="fm-icon-btn w-auto px-4 text-[13px]">{t.upload_raw_cancel}</button>
             </div>
           </div>
         ) : (
-          <div className="flex w-full max-w-5xl flex-col gap-4">
+          <div className="flex h-full w-full max-w-5xl flex-col justify-center gap-4">
             {existingCount > 0 && (
               <div className="fm-surface flex flex-wrap items-center justify-between gap-3 rounded-2xl px-5 py-3.5">
                 <p className="text-xs text-ink-300">{t.upload_current_set_banner.replace('{count}', String(existingCount))}</p>
@@ -203,20 +206,17 @@ const UploadView: React.FC<UploadViewProps> = ({
               </div>
             )}
             <div
-              className={`relative flex min-h-[440px] w-full flex-col items-center justify-center overflow-hidden rounded-[28px] border border-dashed px-6 py-20 text-center transition-all duration-300 sm:px-16 ${
-                isDragging ? 'border-accent/60 bg-accent/[0.06]' : 'border-hairline bg-ink-900/60'
-              }`}
+              className={`studio-drop ${embedded ? 'flex-1' : ''} ${isDragging ? 'is-dragging' : ''}`}
               onDragEnter={handleDragEnter}
               onDragLeave={handleDragLeave}
               onDragOver={handleDragOver}
               onDrop={handleDrop}
             >
-              <span className="fm-glass mb-3 flex h-20 w-20 items-center justify-center rounded-3xl"><UploadIcon className="h-8 w-8 text-ink-200" /></span>
-              <h3 className="mt-4 font-display text-[40px] leading-tight text-ink-50 sm:text-[52px]">{t.upload_drag}</h3>
-              <p className="mx-auto mt-4 max-w-md text-sm leading-relaxed text-ink-400" dangerouslySetInnerHTML={{ __html: t.upload_support_detail }} />
+              <UploadIcon className="h-9 w-9 text-[#9cbeff]" />
+              <h2 className="mt-4 font-display text-[clamp(22px,2.4vw,34px)] leading-tight text-ink-50">{t.upload_drag}</h2>
+              <p className="mt-3 font-mono text-xs text-ink-300">JPEG · PNG · WebP · RAW</p>
               <input ref={fileInputRef} type="file" multiple accept={`image/*,${RAW_EXTENSIONS_STRING}`} onChange={handleFileSelect} className="hidden" />
-              <button type="button" onClick={onButtonClick} className="fm-btn-primary mt-10 h-12 px-7 text-[14px]">
-                <UploadIcon className="h-4 w-4" />
+              <button type="button" onClick={onButtonClick} className="fm-btn-primary mt-7 h-12 px-7 text-[14px]">
                 {t.upload_select_files}
               </button>
               <p className="mt-6 text-xs text-ink-400">{t.upload_originals_safe}</p>
