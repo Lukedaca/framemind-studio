@@ -7,14 +7,22 @@
 </div>
 
 FrameMind Studio is an open-source application run locally on your own computer.
-[Download FrameMind Studio 0.2.0 APEX for Windows x64](https://github.com/Lukedaca/framemind-studio/releases/tag/v0.2.0) · [Release notes and SHA-256](docs/releases/0.2.0.md)
+[Download FrameMind Studio 0.2.1 for Windows x64](https://github.com/Lukedaca/framemind-studio/releases/tag/v0.2.1) · [Release notes and SHA-256](docs/releases/0.2.1.md)
 
 Director groups related shots. Press K to keep a frame, R to review it or X to reject it.
 **Edit selected** opens your manual picks. Import and culling use the embedded JPEG in RAW
 files. The editor can develop supported originals with LibRaw into an 8-bit sRGB copy.
 The source file stays intact.
 
-![Director in FrameMind Studio 0.2.0](demo-screenshots/studio-v020-20261213-director.webp)
+Drop photos directly on Overview. A single photo opens in the editor and a batch opens in
+selection. **Check suggestions** prioritises uncertain frames and suggested rejects while
+skipping manual decisions.
+
+**Graphics** also works without photos. Choose a background, adjust the layers and pin one
+of ten variations to compare it with the export choice. Save as PNG or JPEG. Portrait mode
+uses bundled fictional 3D characters and excludes uploaded photos and logos.
+
+![Director in FrameMind Studio 0.2.1](demo-screenshots/studio-v021-20261217-director.webp)
 The author and maintainer is [Lukáš Drštička (Lukedaca)](https://github.com/Lukedaca).
 
 **Everything runs on your computer:** Studio uses no machine-learning models, cloud
@@ -30,13 +38,13 @@ The desktop version uses **Tauri 2, Rust and Microsoft WebView2**. The React
 interface runs in a dedicated application window. The installed application
 does not require Vite, a terminal or an external browser.
 
-**A client release is not available yet.** The 0.2.0 package on
-[GitHub Releases](https://github.com/Lukedaca/framemind-studio/releases/tag/v0.2.0) is an unsigned
+**A client release is not available yet.** The 0.2.1 package on
+[GitHub Releases](https://github.com/Lukedaca/framemind-studio/releases/tag/v0.2.1) is an unsigned
 development preview. Do not distribute it to clients. Windows may show SmartScreen
 or block installation; disabling protection is not part of the installation instructions.
 
 Users do not need Git, Node.js or Rust. The installer includes an offline WebView2
-installer for computers without the runtime, making it about 303 MB.
+installer for computers without the runtime, making it about 309 MB.
 Installation is per user, with shortcuts and standard uninstallation.
 Preparing a client release requires a trusted publisher signature. Signing verifies
 file origin and integrity; it does not guarantee immediate SmartScreen reputation.
@@ -44,9 +52,9 @@ file origin and integrity; it does not guarantee immediate SmartScreen reputatio
 macOS and Linux packages have not been built or verified.
 
 Build, storage and verification details: [docs/desktop.md](docs/desktop.md).
-[What's new in 0.2.0](docs/releases/0.2.0.md) · [Previous preview 0.1.9](docs/releases/0.1.9.md)
+[What's new in 0.2.1](docs/releases/0.2.1.md) · [Previous preview 0.2.0](docs/releases/0.2.0.md)
 
-[Eleven screenshots](demo-screenshots/README.md) show the 0.2.0 interface in Chromium with public sample photographs.
+[Thirteen screenshots](demo-screenshots/README.md) show the 0.2.1 interface in Chromium with public sample photographs.
 Includes adaptive retouching, clone and heal brushes, full originals and manual subject selection.
 Documentation index: [docs/README.md](docs/README.md).
 
@@ -312,7 +320,7 @@ is a separate uninstall option.
 - RAW development uses a 16-bit intermediate and an 8-bit sRGB working copy. Developing again replaces retouching and pixel crops after confirmation.
   Files without a usable embedded JPEG may fail to import.
 - There are no user accounts, server storage or synchronization.
-- Version 0.2.0 passed type checking and 219 tests in 29 files. Windows checks covered one CR2, histogram, secondary preview and export. Chromium checks covered Director and retouch layers.
+- Version 0.2.1 passed type checking and 242 tests in 32 files. [Verification scope](docs/releases/0.2.1.md)
 - Clean Windows installation and accuracy across genres and cameras remain unverified.
 - Model-free retouching has not been verified on every kind of scene; large complex areas may need manual finishing.
 

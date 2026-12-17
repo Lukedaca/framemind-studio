@@ -1,7 +1,9 @@
 # FrameMind Studio documentation
 
-[FrameMind Studio 0.2.0 APEX for Windows x64](https://github.com/Lukedaca/framemind-studio/releases/tag/v0.2.0) is the current unsigned development preview (303 MB).
-[Release notes and SHA-256](releases/0.2.0.md) · [Interface screenshots](../demo-screenshots/README.md)
+[FrameMind Studio 0.2.1 for Windows x64](https://github.com/Lukedaca/framemind-studio/releases/tag/v0.2.1) is the current unsigned development preview (309 MB).
+[Release notes and SHA-256](releases/0.2.1.md) · [Interface screenshots](../demo-screenshots/README.md)
+
+Import from Overview, check uncertain frames and compare designs in Graphics.
 
 Director groups related photos for review. The editor adds local RAW development,
 darkroom adjustments, retouch layers and batch delivery profiles. Technical culling
@@ -17,6 +19,7 @@ and darkroom UI polish. See [release 0.1.8](releases/0.1.8.md) and [previous rel
 - [English feature, data and limitation guide](../README.en.md)
 - [Windows installation, updates and native verification](desktop.md)
 - [Local culling: measurement, automatic selection, comparison and shortcuts (Czech)](culling.md)
+- [Release 0.2.0 – Director, RAW development and retouch layers](releases/0.2.0.md)
 - [Release 0.1.9: fully local, no models, automatic selection](releases/0.1.9.md)
 - [Release 0.1.8: adaptive strictness, optical defect rejection and darkroom UX](releases/0.1.8.md)
 - [Release 0.1.7: local automatic analysis and photo-by-photo review](releases/0.1.7.md)

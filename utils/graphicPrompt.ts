@@ -1,4 +1,5 @@
 import { families, interpret, palette, type Brief, type Layer, type Scene, type Side } from './graphicDesign';
+import { refusal, restrictedGraphicText } from './graphicSafety';
 
 const layers: [Layer, RegExp, string, string][] = [
   ['skyline', /mest\w*|mrakodrap\w*|metropol\w*|skylin\w*|city|praha/, 'město', 'city'],
@@ -60,6 +61,7 @@ function words(raw: string) {
 
 // Turn a message into an explicit, reversible change. Never interpret quoted copy as styling.
 export function composePrompt(current: Brief, raw: string, cs: boolean) {
+  if (restrictedGraphicText(raw)) return {brief:current,reply:refusal(cs),blocked:true};
   const {title, caption, control: t} = words(raw);
   const language = (cz: string, en: string) => cs ? cz : en;
   const first = !current.scene;
@@ -87,35 +89,32 @@ export function composePrompt(current: Brief, raw: string, cs: boolean) {
       applied.push('FrameMind');
     } else mark('bez značky','brand off');
   }
-  const person = contains(t,/agentk\w*|agentku|spionk\w*|zen[ayuo]\w*|woman|female agent|spy|postav[auy]/);
+  const woman = contains(t,/agentk\w*|spionk\w*|zen[ayuo]\w*|woman|female(?: agent)?|podnikatelk\w*|manazerk\w*|reditelk\w*|fotografk\w*/);
+  const man = contains(t,/agent(?:a|em|ovi)?|spion|muz(?:e|em|sky)?|man|male|podnikatel|manazer|reditel|businessman/);
+  const person = woman ?? man ?? contains(t,/postav[auy]|portret\w*|portrait|clovek\w*|cloveka|osob[auy]|person|character/);
   if (person) {
     scene.agent = !excluded(t,person);
-    mark(scene.agent ? 'agentka' : 'bez postavy',scene.agent ? 'agent' : 'no character');
+    if (woman) scene.person = 'woman';
+    else if (man) scene.person = 'man';
+    else scene.person ??= 'any';
+    mark(scene.agent ? 'fiktivní dospělá postava' : 'bez postavy',scene.agent ? 'fictional adult' : 'no character');
   }
-  if (/sexy|glam|svudn|smysln/.test(t)) { scene.glamour = true; mark('večerní styl','evening wear'); }
-  if (/business|formalni|kancelar|profesionalni/.test(t)) { scene.glamour = false; mark('kostým','business suit'); }
-  if (/\b(sak[oau]|sakem|kostym\w*|suit|jacket)\b/.test(t)) {
-    scene.outfit = 'jacket'; mark('sako','jacket');
-  } else if (/\b(sat[yue]|satech|satu|dress|gown)\b/.test(t)) {
-    scene.outfit = 'dress'; scene.glamour = true; mark('šaty','dress');
+  if (scene.agent && /\b(dite|dets\w*|nezletil\w*|teen\w*|child\w*|kid|divk\w*|chlapec|underage|minor)\b/.test(t)) {
+    return {brief:current,reply:language('K dispozici jsou jen dospělé 3D postavy','Only adult 3D characters are available'),blocked:true};
   }
-  const glasses = contains(t,/bryl\w*|sunglasses|glasses/);
-  if (glasses) {
-    scene.glasses = !excluded(t,glasses);
-    mark(scene.glasses?'brýle':'bez brýlí',scene.glasses?'glasses':'no glasses');
+  if (scene.agent) {
+    if (/jina postava|jiny clovek|jinou postavu|vymen postavu|different person/.test(t)) {
+      scene.offset = ((scene.offset ?? 0) + 1) % 10;
+      mark('jiná postava','another character');
+    }
+    const light = /studene|chladne|filmov\w*|cinematic|cold light/.test(t) ? 92 :
+      /teple|denni|prirozene svetlo|warm light|daylight/.test(t) ? 4 : undefined;
+    if (light !== undefined) { scene.light = light; mark('světlo','lighting'); }
+    const crop = /zblizka|detail|close up|closer/.test(t) ? 127 : /odda[l]|sirs[i]|wider/.test(t) ? 100 : undefined;
+    if (crop) { scene.crop = crop; mark('záběr','framing'); }
   }
-  const hair = /blond|svetl\w* vlas/.test(t) ? 'blonde' : /zrz|rud\w* vlas/.test(t) ? 'red' :
-    /hned\w* vlas|brunet/.test(t) ? 'brown' : /cern\w* vlas|cernovlas/.test(t) ? 'black' : undefined;
-  if (hair) { scene.hair = hair; mark('barva vlasů','hair color'); }
-  const cut = /kratk\w* vlas|mikad|bob\b/.test(t) ? 'bob' : /culik|ponytail/.test(t) ? 'ponytail' :
-    /dlouh\w* vlas|long hair/.test(t) ? 'long' : undefined;
-  if (cut) { scene.haircut = cut; mark('účes','hairstyle'); }
   const colors: string[] = [];
-  const style = t.replace(/\b(\w+)\s+(sako|saku|sakem|kostym\w*|sat\w*|suit|jacket)\b/g, (phrase, word) => {
-    const color = interpret(word).accent ?? (/bil|white/.test(word) ? '#e5e3de' : /cern|black/.test(word) ? '#141322' : '');
-    if (!color) return phrase;
-    scene.suit = color; mark('oděv','outfit'); return '';
-  });
+  const style = t;
   const hints = interpret(style);
   for (const word of style.match(/#[a-f0-9]{6}\b|\w+/g) ?? []) {
     const color = word.startsWith('#') ? word : palette.find(([re])=>re.test(word))?.[1];

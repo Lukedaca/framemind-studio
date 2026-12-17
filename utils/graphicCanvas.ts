@@ -1,9 +1,11 @@
 import { contain, design, random, regions, wrap, type Box, type Brief } from './graphicDesign';
-import { backdrop, portrait } from './graphicScene';
+import { backdrop } from './graphicScene';
+import { graphicBlocked } from './graphicSafety';
+import type { PortraitSet } from './portraitSet';
 
 type Context = CanvasRenderingContext2D;
 type Design = ReturnType<typeof design>;
-export type Assets = { photo?: HTMLImageElement; logo?: HTMLImageElement; mark?: HTMLImageElement };
+export type Assets = { photo?: HTMLImageElement; logo?: HTMLImageElement; mark?: HTMLImageElement; portraits?: PortraitSet; cs?: boolean };
 
 function mix(a: string, b: string, t: number) {
   return '#' + [1, 3, 5].map(i => {
@@ -133,12 +135,14 @@ function copyLayout(ctx: Context, b: Brief, d: Design, box: Box, unit: number) {
 export function paint(canvas: HTMLCanvasElement, b: Brief, index: number, assets: Assets, previewWidth?: number) {
   const d = design(b, index);
   const { width, height, dark, accent } = d;
-  const badge = assets.logo ?? (b.scene?.brand ? assets.mark : undefined);
-  const brandOnly = b.scene?.brand && !assets.logo && b.title === 'FrameMind';
+  const uploadedLogo = b.scene?.agent ? undefined : assets.logo;
+  const badge = uploadedLogo ?? (b.scene?.brand ? assets.mark : undefined);
+  const brandOnly = b.scene?.brand && !uploadedLogo && b.title === 'FrameMind';
   const { copy, logo, art, photo, unit } = regions(d, !!badge && !brandOnly, b.logoSize);
   const ctx = canvas.getContext('2d')!;
   canvas.width = previewWidth ?? width;
   canvas.height = Math.round(canvas.width * height / width);
+  if (graphicBlocked(b)) return 'blocked';
   ctx.scale(canvas.width / width, canvas.height / height);
   ctx.imageSmoothingQuality = 'high';
   const paper = mix(dark ? '#080a11' : '#fdfbf6', accent, dark ? .075 : .065);
@@ -163,14 +167,15 @@ export function paint(canvas: HTMLCanvasElement, b: Brief, index: number, assets
     }
   }
   drawField(ctx, d, art, paper, ink, b.intensity);
-  if (b.scene?.agent && !assets.photo) {
-    portrait(ctx,b.scene,d,!b.title.trim() && !badge ? {x:0,y:0,w:width,h:height} : art);
+  if (b.scene?.agent) {
+    const area = !b.title.trim() && !badge ? {x:0,y:0,w:width,h:height} : art;
+    if (!assets.portraits?.draw(ctx,b,index,area,d.side==='right',assets.cs ?? true)) return 'loading';
   }
   function place(image: HTMLImageElement, area: Box, scale: number) {
     const box = contain(area, image.naturalWidth / image.naturalHeight, scale);
     ctx.drawImage(image, box.x, box.y, box.w, box.h);
   }
-  if (assets.photo) place(assets.photo, photo, b.photoSize / 100);
+  if (!b.scene?.agent && assets.photo) place(assets.photo, photo, b.photoSize / 100);
   if (badge && !brandOnly) {
     const fit = contain(logo, badge.naturalWidth / badge.naturalHeight);
     place(badge, d.center ? fit : { ...fit, x: logo.x }, 1);
