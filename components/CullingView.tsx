@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useRef, useEffect, useCallback } from 'react';
+import React, { useState, useMemo, useRef, useEffect, useEffectEvent, useCallback } from 'react';
 import type { UploadedFile, CullingResult, CullingGenre, CullingDecision, CullingVerdictSource, CullingIntent, CullingFocusRegion, CullingOutputTarget, CullingStrictnessLevel, CullingStrictnessMode } from '../types';
 import { CULLING_GENRES, CULLING_INTENTS, CULLING_ENGINE_VERSION, CULLING_STRICTNESS_MODES, recommendCullingStrictness, rescoreCullingResult, getEffectiveDecision, getVerdictSource } from '../utils/cullingEngine';
 import { CULLING_TARGETS, opticsVerdict, outputScale, reliableOptics, OUTPUT_SHARP, OUTPUT_SOFT } from '../utils/cullingOptics';
@@ -26,6 +26,7 @@ interface CullingViewProps {
   onDone?: () => void;
   resumeId?: string | null;
   startAudit?: boolean;
+  startAfterImport?: boolean;
   onPosition?: (id:string) => void;
 }
 type Phase = 'idle' | 'analyzing' | 'grouping' | 'done';
@@ -80,7 +81,7 @@ const storedMap = (files: UploadedFile[]) => new Map(files.filter(f => f.culling
     scoreBreakdown: undefined, reasons: ['cull_reason_reanalyze'], risks: [] }];
 }));
 
-const CullingView: React.FC<CullingViewProps> = ({ files, onSetFiles, addNotification, title, onToggleSidebar, onUndo, canUndo, onDone, resumeId, onPosition, startAudit }) => {
+const CullingView: React.FC<CullingViewProps> = ({ files, onSetFiles, addNotification, title, onToggleSidebar, onUndo, canUndo, onDone, resumeId, onPosition, startAudit, startAfterImport }) => {
   const { t, language } = useTranslation();
   const tr = (key: string) => (t as unknown as Record<string, string>)[key] ?? key;
   const [cullingMap, setCullingMap] = useState(() => storedMap(files));
@@ -176,7 +177,7 @@ const CullingView: React.FC<CullingViewProps> = ({ files, onSetFiles, addNotific
     setPhase(rescoreOnly ? 'grouping' : 'analyzing'); setProgress({ current: 0, total: files.length });
     try {
       if (!rescoreOnly) {
-        let next = 0, done = 0;
+        let next = 0, done = 0, lastUpdate = 0;
         const lane = async (worker: CullingSession) => { while (next < files.length) {
           if (cancelledRef.current) break;
           const file = files[next++];
@@ -200,7 +201,12 @@ const CullingView: React.FC<CullingViewProps> = ({ files, onSetFiles, addNotific
           }
           if (sessionRef.current !== session) return;
           done += 1;
-          const elapsedSec = (performance.now() - runStartRef.current) / 1000;
+          // Cached measurements can arrive in a burst. Publish the first and
+          // last result immediately without cloning the whole map per file.
+          const now = performance.now();
+          if (done > 1 && done < files.length && now - lastUpdate < 100) continue;
+          lastUpdate = now;
+          const elapsedSec = (now - runStartRef.current) / 1000;
           if (done >= 2 && done < files.length) {
             setEtaSeconds(Math.max(1, Math.round((elapsedSec / done) * (files.length - done))));
           } else if (done >= files.length) {
@@ -233,6 +239,17 @@ const CullingView: React.FC<CullingViewProps> = ({ files, onSetFiles, addNotific
       }
     }
   };
+  // Only a new import requests analysis. Undo, reopening a project and stopping
+  // a run must never start another one. Cancel the deferred StrictMode mount.
+  const analyzeImport = useEffectEvent(() => {
+    if (files.length > 1 && files.some(file => !file.culling)) void runCulling();
+  });
+  useEffect(() => {
+    if (!startAfterImport) return;
+    const timer = window.setTimeout(() => analyzeImport(), 0);
+    return () => window.clearTimeout(timer);
+  }, [startAfterImport]);
+
   const stopCulling = () => { cancelledRef.current = true; helpersRef.current.forEach(helper => helper.close()); sessionRef.current?.close(); };
   const updateSelection = async (ids: string[], regions?: CullingFocusRegion[], selectedIntent?: CullingIntent) => {
     if (sessionRef.current) return;

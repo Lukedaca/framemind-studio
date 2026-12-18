@@ -4,6 +4,7 @@
 // edge contrast and the amount of texture cancel out. Laplacian energy cannot
 // tell a plain surface apart from a blurred one. Only straight, isolated steps count:
 // thin lines, dots and noise are narrower than the blur that produced them.
+import { sampleMedian } from './cullingStatistics';
 import type { CullingOptics, CullingOutputTarget } from '../types';
 
 export const OPTICS_VERSION = 1 as const;
@@ -44,27 +45,35 @@ function gaussian(sigma: number): Float32Array {
   return kernel;
 }
 const KERNEL = gaussian(SMOOTHING);
+if (KERNEL.length !== 7) throw new Error('Optics requires a seven-tap Gaussian');
 
 const reflect = (i: number, n: number) => i < 0 ? -i - 1 : i >= n ? 2 * n - 1 - i : i;
 
-function blur(source: Float32Array, target: Float32Array, scratch: Float32Array, n: number, kernel: Float32Array): void {
-  const radius = (kernel.length - 1) / 2;
+// Fixed seven-tap Gaussian. Preserve the order of the sums and both Float32
+// roundings. Only border samples need reflection.
+function blur(source: Float32Array, target: Float32Array, scratch: Float32Array, n: number): void {
+  const [a, b, c, d] = KERNEL;
   for (let y = 0; y < n; y++) {
     const row = y * n;
     for (let x = 0; x < n; x++) {
-      let sum = 0;
-      if (x >= radius && x < n - radius) for (let i = -radius; i <= radius; i++) sum += source[row + x + i] * kernel[i + radius];
-      else for (let i = -radius; i <= radius; i++) sum += source[row + reflect(x + i, n)] * kernel[i + radius];
-      scratch[row + x] = sum;
+      const p = row + x;
+      if (x < 3 || x >= n - 3) {
+        let sum = 0;
+        for (let i = -3; i <= 3; i++) sum += source[row + reflect(x + i, n)] * KERNEL[i + 3];
+        scratch[p] = sum;
+      } else {
+        scratch[p] = source[p - 3] * a + source[p - 2] * b + source[p - 1] * c + source[p] * d
+          + source[p + 1] * c + source[p + 2] * b + source[p + 3] * a;
+      }
     }
   }
   for (let y = 0; y < n; y++) {
-    const inside = y >= radius && y < n - radius;
+    const row = y * n, top = reflect(y - 3, n) * n, bottom = reflect(y + 3, n) * n;
+    const up2 = reflect(y - 2, n) * n, down2 = reflect(y + 2, n) * n;
+    const up = reflect(y - 1, n) * n, down = reflect(y + 1, n) * n;
     for (let x = 0; x < n; x++) {
-      let sum = 0;
-      if (inside) for (let i = -radius; i <= radius; i++) sum += scratch[(y + i) * n + x] * kernel[i + radius];
-      else for (let i = -radius; i <= radius; i++) sum += scratch[reflect(y + i, n) * n + x] * kernel[i + radius];
-      target[y * n + x] = sum;
+      target[row + x] = scratch[top + x] * a + scratch[up2 + x] * b + scratch[up + x] * c
+        + scratch[row + x] * d + scratch[down + x] * c + scratch[down2 + x] * b + scratch[bottom + x] * a;
     }
   }
 }
@@ -97,7 +106,7 @@ function tileNoise(gray: Float32Array, n: number, residuals: Float32Array): numb
     residuals[count++] = Math.abs(gray[p] - (left + right + top + bottom) / 4);
   }
   if (count < 50) return 0;
-  return quantile(residuals.subarray(0, count).sort(), 0.5) / (0.6745 * Math.sqrt(1.25));
+  return sampleMedian(residuals.subarray(0, count)) / (0.6745 * Math.sqrt(1.25));
 }
 
 /** True when the tile has almost no luminance variation: nothing to measure at any scale. */
@@ -121,7 +130,7 @@ export interface EdgeBlur {
 export function measureEdgeBlur(gray: Float32Array, n: number): EdgeBlur | null {
   if (!Number.isInteger(n) || n < 32 || gray.length !== n * n) throw new Error('Invalid optics tile');
   const { smooth, scratch, gx, gy, magnitude, strength, sigma, orientation, residuals } = buffersFor(n);
-  blur(gray, smooth, scratch, n, KERNEL);
+  blur(gray, smooth, scratch, n);
   // Hot loop: no closures, allocations, hypot or atan2 per pixel.
   for (let y = 1; y < n - 1; y++) for (let x = 1; x < n - 1; x++) {
     const p = y * n + x, dx = (smooth[p + 1] - smooth[p - 1]) * 0.5, dy = (smooth[p + n] - smooth[p - n]) * 0.5;
@@ -199,6 +208,13 @@ export function tileLuma(data: Uint8ClampedArray, n: number, factor: OpticsLevel
   const side = n * factor;
   if (data.length !== side * side * 4) throw new Error('Invalid optics pixels');
   const gray = new Float32Array(n * n), area = factor * factor;
+  if (factor === 1) {
+    for (let i = 0, p = 0; i < gray.length; i++, p += 4) {
+      const alpha = data[p + 3] / 255;
+      gray[i] = (data[p] * 0.2126 + data[p + 1] * 0.7152 + data[p + 2] * 0.0722) * alpha + 128 * (1 - alpha);
+    }
+    return gray;
+  }
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
     let sum = 0;
     for (let dy = 0; dy < factor; dy++) for (let dx = 0; dx < factor; dx++) {

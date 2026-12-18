@@ -285,7 +285,7 @@ function App() {
     if (!replacing) syncFilesToCurrentProject(validFiles, `${validFiles.length} ${t.notify_upload_success}`);
     if (total > 1) {
       setView('culling');
-      setActiveAction(null);
+      setActiveAction({ action: 'analyze-import', timestamp: Date.now() });
     } else {
       setActiveFileId(validFiles[0].id);
       setView('editor');
@@ -330,6 +330,7 @@ function App() {
           <CullingView
             title={t.pipeline_step_culling}
             startAudit={activeAction?.action === 'audit'}
+            startAfterImport={activeAction?.action === 'analyze-import'}
             resumeId={activeAction?.action !== 'audit' && localStorage.getItem('fm.director') === activeFileId ? activeFileId : null}
             onPosition={id => { setActiveFileId(id); localStorage.setItem('fm.director', id); }}
             onToggleSidebar={toggleSidebar}

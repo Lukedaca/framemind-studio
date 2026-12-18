@@ -69,7 +69,10 @@ export function measureDepth(source: PixelSource, trace?: (edge: DepthEdge) => v
   }
   const gradient = (p: number) => {
     const gx = (smooth[p + 1] - smooth[p - 1]) / 2, gy = (smooth[p + w] - smooth[p - w]) / 2;
-    return { gx, gy, m: Math.hypot(gx, gy) };
+    // A sub-threshold neighbour cannot suppress a candidate. Keep hypot for
+    // all potential edges (including values near the threshold).
+    const weak = Math.abs(gx) + Math.abs(gy) < MIN_GRADIENT;
+    return { gx, gy, m: weak ? 0 : Math.hypot(gx, gy) };
   };
   // Object outlines: local maxima of the coarse gradient, strongest first, away from the frame border.
   const marginX = Math.max(3, Math.round(w * 0.03)), marginY = Math.max(3, Math.round(h * 0.03));

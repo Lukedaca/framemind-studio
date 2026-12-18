@@ -91,7 +91,7 @@ try {
 
   await page.getByRole('button', { name: 'Import 01', exact: true }).click();
   await page.locator('input[type=file]').setInputFiles(fixtures.images.map(f => ({ name: f.name, mimeType: 'image/png', buffer: Buffer.from(f.data, 'base64') })));
-  await page.getByRole('button', { name: 'Spustit lokální culling', exact: true }).click();
+  await page.getByRole('navigation', { name: 'Fronta fotek' }).waitFor({ timeout: 60000 });
   await page.getByRole('button', { name: 'Celá sada', exact: true }).click();
   await page.getByRole('button', { name: 'Spustit znovu', exact: true }).waitFor();
   external.length = 0;

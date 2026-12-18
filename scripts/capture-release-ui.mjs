@@ -53,8 +53,6 @@ try {
     return { name: `UKAZKA_${name.toUpperCase()}.png`, mimeType: 'image/png', buffer: Buffer.from(await response.arrayBuffer()) };
   }));
   await page.locator('input[type=file]').setInputFiles(files);
-  await page.getByRole('heading', { name: 'Lokální culling', exact: true }).waitFor();
-  await page.getByRole('button', { name: 'Spustit lokální culling', exact: true }).click();
   await page.getByRole('navigation', { name: 'Fronta fotek' }).waitFor({ timeout: 60000 });
   await page.waitForFunction(() => [...document.querySelectorAll('nav[data-queue], [data-queue-id] img')].every(image => !(image instanceof HTMLImageElement) || image.complete));
   await page.waitForFunction(()=>!document.querySelector('[aria-live="polite"] .animate-fade-in'));

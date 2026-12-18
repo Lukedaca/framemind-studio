@@ -12,7 +12,10 @@ function bitmapSource(bitmap: ImageBitmap): PixelSource {
   const canvas = new OffscreenCanvas(1, 1), context = canvas.getContext('2d', { willReadFrequently: true });
   if (!context) throw new Error('Culling canvas unavailable');
   return { width: bitmap.width, height: bitmap.height, read(x, y, width, height, outWidth, outHeight) {
-    if (canvas.width !== outWidth || canvas.height !== outHeight) { canvas.width = outWidth; canvas.height = outHeight; }
+    // Reuse the same backing store for alternating edge and texture crops.
+    // Always clear and read exactly the requested rectangle.
+    if (canvas.width < outWidth) canvas.width = outWidth;
+    if (canvas.height < outHeight) canvas.height = outHeight;
     context.imageSmoothingEnabled = true; context.imageSmoothingQuality = 'high';
     context.clearRect(0, 0, outWidth, outHeight);
     context.drawImage(bitmap, x, y, width, height, 0, 0, outWidth, outHeight);
@@ -41,6 +44,7 @@ async function analyze(request: Extract<CullingRequest, { kind: 'analyze' }>): P
   if (typeof createImageBitmap !== 'function' || typeof OffscreenCanvas !== 'function') {
     throw new Error('Local culling needs worker image decoding and OffscreenCanvas');
   }
+  const exif = readExif(request.metadataFile);
   const bitmap = await createImageBitmap(request.file);
   try {
     const regions = request.focusRegions ?? (request.focusRegion ? [request.focusRegion] : []);
@@ -49,7 +53,7 @@ async function analyze(request: Extract<CullingRequest, { kind: 'analyze' }>): P
       onWarning: message => console.warn('[Culling]', message),
     });
     return { metrics, focusRegion: metrics.focus?.region, focusRegions: metrics.focusRegions?.map(f => f.region),
-      aspectRatio: bitmap.width / bitmap.height, source: request.source, exif: await readExif(request.metadataFile) };
+      aspectRatio: bitmap.width / bitmap.height, source: request.source, exif: await exif };
   } finally { bitmap.close(); }
 }
 

@@ -40,9 +40,8 @@ try {
   await page.locator('input[type=file]').setInputFiles(Array.from({ length: 5 }, (_, i) => ({
     name: `FOCUS_000${i + 1}.png`, mimeType: 'image/png', buffer: Buffer.from(image, 'base64'),
   })));
-  await page.getByRole('heading', { name: 'Lokální culling', exact: true }).waitFor();
   external.length = 0;
-  await page.getByRole('button', { name: 'Spustit lokální culling', exact: true }).click();
+  await page.getByRole('navigation', { name: 'Fronta fotek' }).waitFor({ timeout: 60000 });
   await page.getByRole('button', { name: 'Celá sada', exact: true }).click();
   await page.getByRole('button', { name: 'Spustit znovu', exact: true }).waitFor();
   await page.getByRole('checkbox', { name: 'Sbalit série (jeden reprezentant)' }).uncheck();

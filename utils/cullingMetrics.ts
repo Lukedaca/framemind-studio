@@ -1,5 +1,6 @@
 // Pure measurements on a bounded preview. No content/face/subject inference.
 import type { CullingMetrics, CullingNativeMetrics, CullingTechnicalMetrics } from '../types';
+import { sampleMedian } from './cullingStatistics';
 import { createSignature } from './cullingSimilarity';
 
 export const PREVIEW_MAX_SIDE = 768;
@@ -19,13 +20,6 @@ function percentile(histogram: Uint32Array, count: number, fraction: number): nu
     if (sum >= Math.max(1, Math.ceil(count * fraction))) return i;
   }
   return 255;
-}
-
-function median(values: Float64Array): number {
-  if (!values.length) return 0;
-  values.sort();
-  const middle = Math.floor(values.length / 2);
-  return values.length % 2 ? values[middle] : (values[middle - 1] + values[middle]) / 2;
 }
 
 export function readMetrics(data: Uint8ClampedArray, width: number, height: number, withSignature = true, multiScale = true): CullingMetrics {
@@ -72,7 +66,7 @@ export function readMetrics(data: Uint8ClampedArray, width: number, height: numb
     }
   }
   const noiseConfidence = clamp01(residualCount / Math.max(1, samples) / 0.4);
-  const noiseEstimate = median(residuals.subarray(0, residualCount)) / (0.6745 * Math.sqrt(1.25));
+  const noiseEstimate = sampleMedian(residuals.subarray(0, residualCount)) / (0.6745 * Math.sqrt(1.25));
   const filtered = gray.slice();
   for (let y = 1; y < height - 1; y += 1) {
     for (let x = 1; x < width - 1; x += 1) {
