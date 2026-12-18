@@ -29,9 +29,10 @@ Zpět obnoví předchozí sadu. Hvězdičky jsou samostatné návrhy.
 
 ## Výběr a prohlížení originálů
 
-1. Importujte fotografie a otevřete **Výběr**. Spusťte lokální culling;
-   výchozí automatika nepotřebuje ruční označování motivů. Volitelný žánrový profil
-   mění váhy technických metrik.
+1. Po importu více fotek se v aktuálním zdrojovém kódu otevře **Výběr** a místní
+   analýza se spustí sama. Tlačítkem **Zastavit** přerušíte měření a už hotové
+   výsledky zůstanou v sadě. Ve vydání 0.2.2 zvolte **Spustit lokální culling**.
+   Žánrový profil je volitelný a mění váhy technických metrik.
 2. Po měření se otevře **Fotka po fotce**. **K** znamená ponechat,
    **R** zkontrolovat a **X** vyřadit. Volba se uloží a posune na další snímek;
    opakovaná stejná volba ji neruší. Šipky procházejí aktivní frontu, kterou lze vpravo

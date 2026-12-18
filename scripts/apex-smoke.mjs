@@ -31,7 +31,6 @@ try {
     return c.toDataURL().split(',')[1];
   });
   await page.locator('input[type=file]').setInputFiles([1,2,3].map(i=>({name:'apex-'+i+'.png',mimeType:'image/png',buffer:Buffer.from(data,'base64')})));
-  await button('Spustit lokální culling').click();
   await page.locator('.proof-photo img').waitFor();
   await button('Director').click();
   await page.locator('.loupe canvas').waitFor();

@@ -2,6 +2,19 @@
 
 Current Windows preview · [FrameMind Studio 0.2.2](0.2.2.md)
 
+## Automatický výběr po importu
+
+Po importu více fotek se spustí místní analýza. Jediná fotka v nové sadě se
+otevře v editoru. Zastavený výběr lze znovu otevřít bez automatického spuštění.
+Ruční verdikty fotografa mají dál přednost.
+
+Na jedné sadě 12 sportovních JPEG (5616 × 3744) klesl medián měření,
+hodnocení a seskupení z 9,25 na 7,34 s. Čtyři běhy na verzi v Chromium,
+dva workery, bez použití uložených měření. Časy ve vteřinách v pořadí běhů
+byly 18,436 / 9,675 / 8,337 / 8,832 u 0.2.2 a 18,990 / 8,740 / 5,934 / 5,830
+po úpravě. Výsledky včetně skupin se shodovaly. Jde o čas výpočtu na jednom
+PC, bez načítání sady do rozhraní a exportu.
+
 ## Archived development log before 0.1.7
 
 The dated observations below describe development before publication. Statements

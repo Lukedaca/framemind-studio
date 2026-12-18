@@ -12,6 +12,14 @@ for (let i = 0; i < before.metrics.length; i++) {
   assert.equal(after.metrics[i].sha256, before.metrics[i].sha256, 'Pixel diagnostics changed');
 }
 assert.equal(after.photos.length, before.photos.length);
+if (before.batch && after.batch) {
+  assert.equal(after.batch.lanes, before.batch.lanes);
+  assert.equal(after.batch.sha256, before.batch.sha256, 'Grouped results changed');
+  console.log(JSON.stringify({ groupedResultsIdentical: true, lanes: after.batch.lanes,
+    firstBeforeMs: before.batch.firstMs, firstAfterMs: after.batch.firstMs,
+    batchBeforeMs: before.batch.totalMs, batchAfterMs: after.batch.totalMs,
+    batchTimeReduction: 1 - after.batch.totalMs / before.batch.totalMs }));
+}
 for (let i = 0; i < before.photos.length; i++) {
   const a = before.photos[i], b = after.photos[i];
   assert.equal(a.name, b.name);

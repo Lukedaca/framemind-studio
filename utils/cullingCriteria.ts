@@ -5,6 +5,7 @@
 // 2003). Each criterion alone is weak; the personal profile (cullingProfile) learns
 // how much each one counts for one photographer.
 
+import { selectRank } from './cullingStatistics';
 import type { PixelSource } from './cullingAnalyze';
 
 export const CRITERIA = [
@@ -17,9 +18,11 @@ export const CRITERIA_VERSION = 1 as const;
 
 const W = 768, H = 512, MASK = 0.45;
 
-/** Area-preserving preview at a fixed size: the criteria are about the picture, not the pixel count. */
-function preview(source: PixelSource): Float32Array[] {
-  const rgba = source.read(0, 0, source.width, source.height, W, H);
+type Preview = { data: Uint8ClampedArray; width: number; height: number };
+/** Fixed preview dimensions keep the criteria independent of pixel count. */
+function preview(source: PixelSource, existing?: Preview): Float32Array[] {
+  const rgba = existing?.width === W && existing.height === H
+    ? existing.data : source.read(0, 0, source.width, source.height, W, H);
   const r = new Float32Array(W * H), g = new Float32Array(W * H), b = new Float32Array(W * H);
   for (let i = 0; i < W * H; i++) { r[i] = rgba[i * 4]; g[i] = rgba[i * 4 + 1]; b[i] = rgba[i * 4 + 2]; }
   return [r, g, b];
@@ -65,11 +68,6 @@ function components(mask: Uint8Array): { labels: Int32Array; sizes: number[]; bo
   return { labels, sizes, boxes };
 }
 
-function percentile(values: Float32Array, q: number): number {
-  const sorted = Float32Array.from(values).sort();
-  return sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))];
-}
-
 function hsv(r: number, g: number, b: number): [number, number, number] {
   const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
   let h = 0;
@@ -77,8 +75,8 @@ function hsv(r: number, g: number, b: number): [number, number, number] {
   return [h * 60, max ? d / max : 0, max];
 }
 
-export function measureCriteria(source: PixelSource): Record<Criterion, number> {
-  const [r, g, b] = preview(source), n = W * H;
+export function measureCriteria(source: PixelSource, existing?: Preview): Record<Criterion, number> {
+  const [r, g, b] = preview(source, existing), n = W * H;
   const L = new Float32Array(n);
   for (let i = 0; i < n; i++) L[i] = 0.2126 * r[i] + 0.7152 * g[i] + 0.0722 * b[i];
   // Detail energy: Laplacian of a lightly smoothed luminance, averaged over the
@@ -88,8 +86,16 @@ export function measureCriteria(source: PixelSource): Record<Criterion, number> 
     const p = y * W + x;
     lap[p] = Math.abs(4 * smooth[p] - smooth[p - 1] - smooth[p + 1] - smooth[p - W] - smooth[p + W]);
   }
-  const energy = boxBlur(lap, 12), noise = percentile(lap, 0.5) * 1.48;
-  const peak = percentile(energy, 0.99) + 1e-3, mask = new Uint8Array(n);
+  // Keep the spatial arrays intact for the masks. Reuse one scratch buffer
+  // across all six ranks, including the three luminance percentiles.
+  const scratch = new Float32Array(n);
+  const percentile = (q: number) => selectRank(scratch, Math.floor(q * n));
+  scratch.set(lap);
+  const noise = percentile(0.5) * 1.48;
+  const subjectSharpness = percentile(0.995) / (noise + 1);
+  const energy = boxBlur(lap, 12);
+  scratch.set(energy);
+  const peak = percentile(0.99) + 1e-3, mask = new Uint8Array(n);
   let maskArea = 0;
   for (let i = 0; i < n; i++) if (energy[i] >= MASK * peak) { mask[i] = 1; maskArea++; }
   const { labels, sizes, boxes } = components(mask);
@@ -153,15 +159,16 @@ export function measureCriteria(source: PixelSource): Record<Criterion, number> 
   let dominant = 0;
   for (let a = 0; a < 180; a++) if (orient[a] > orient[dominant]) dominant = a;
   const tilt = Math.min(dominant % 90, 90 - dominant % 90);
+  scratch.set(L);
   return {
-    subjectSharpness: percentile(lap, 0.995) / (noise + 1),
+    subjectSharpness,
     clarity: lapAll ? lapIn / lapAll / Math.max(maskArea / n, 1e-3) : 0,
     lightContrast: area && bn ? Math.abs(sl / area - bl / bn) : 0,
     backgroundHues, edgeSpread: span(colSum) * span(rowSum),
     subjectArea: area / n, subjectX: cx, subjectY: cy, thirdsDistance: thirds,
     subjectAtBorder: ((box[0] <= 1 ? 1 : 0) + (box[2] >= W - 2 ? 1 : 0) + (box[1] <= 1 ? 1 : 0) + (box[3] >= H - 2 ? 1 : 0)) / 4,
-    tilt, colourfulness, hueEntropy, saturation: sat / n, brightness: percentile(L, 0.5),
-    shadows: percentile(L, 0.05), highlights: percentile(L, 0.95), clippedHighlights: hi / n, clippedShadows: lo / n, noise,
+    tilt, colourfulness, hueEntropy, saturation: sat / n, brightness: percentile(0.5),
+    shadows: percentile(0.05), highlights: percentile(0.95), clippedHighlights: hi / n, clippedShadows: lo / n, noise,
     skin: skinCount / n, skinInSubject: area ? skinInSubject / area : 0, skinPatches, skinHeight: skinCount ? skinRows / skinCount / H : -1,
     figures,
   };

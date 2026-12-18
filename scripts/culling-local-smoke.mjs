@@ -75,11 +75,10 @@ try {
   const png = (name, data) => ({ ...file(name, data), mimeType: 'image/png' });
   await page.locator('input[type=file]').setInputFiles([file('IMG_0001.jpg'), file('IMG_0002.jpg'), file('IMG_0003.jpg', images.black),
     png('SAMPLE_SOFT.png', images.soft), png('SAMPLE_DETAIL.png', images.offgrid)]);
-  await page.getByRole('heading', { name: 'Lokální culling', exact: true }).waitFor();
   mark('imported');
   assert.equal(await page.getByRole('button', { name: /Gemini API/ }).count(), 0);
   external.length = 0;
-  await page.getByRole('button', { name: 'Spustit lokální culling', exact: true }).click();
+  await page.getByRole('navigation', { name: 'Fronta fotek' }).waitFor({ timeout: 60000 });
   await page.getByRole('button', { name: 'Celá sada', exact: true }).click();
   await page.getByRole('button', { name: 'Spustit znovu', exact: true }).waitFor({ timeout: 30000 });
   mark('measured');
@@ -137,9 +136,6 @@ try {
   await writeFile(new URL('culling-local-snapshot.txt', output), await page.locator('body').ariaSnapshot());
   await page.getByRole('button', { name: 'Import 01', exact: true }).click();
   await page.locator('input[type=file]').setInputFiles(Array.from({ length: 60 }, (_, i) => file('BURST_' + (i + 10) + '.jpg')));
-  await page.getByRole('button', { name: 'Celá sada', exact: true }).click();
-  await page.getByRole('heading', { name: 'Lokální culling', exact: true }).waitFor();
-  await page.getByRole('button', { name: /Spustit (znovu|lokální culling)/ }).click();
   await page.getByRole('button', { name: 'Zastavit', exact: true }).click();
   await ready();
   await page.getByText('Běh zastaven. Dokončená měření zůstávají.', { exact: true }).waitFor();

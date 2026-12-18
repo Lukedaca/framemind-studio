@@ -8,13 +8,15 @@ import assert from 'node:assert/strict';
 const label = process.argv[2] ?? 'current';
 assert.match(label, /^[a-z0-9-]+$/i);
 const folder = process.argv[3];
+const base = process.env.CULLING_SMOKE_URL ?? 'http://127.0.0.1:3100';
+assert.ok(['127.0.0.1', 'localhost', '[::1]'].includes(new URL(base).hostname), 'Use a local benchmark server');
 const paths = folder ? (await readdir(folder)).filter(n => /\.(jpe?g|png)$/i.test(n)).sort()
   .slice(0, 12).map(n => resolve(folder, n)) : [];
+if (folder) assert.ok(paths.length, 'No supported images in the benchmark folder');
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
 const hashes = await Promise.all(paths.map(async p => digest(await readFile(p))));
 const browser = await chromium.launch({ headless: true });
 const page = await browser.newPage();
-const base = process.env.CULLING_SMOKE_URL ?? 'http://127.0.0.1:3100';
 const external = [], errors = [];
 await page.route('**/*', route => {
   const url = route.request().url();
@@ -84,10 +86,37 @@ try {
     for (const file of window.audit.files) await window.audit.session.analyze(file);
     window.audit.session.close(); return performance.now() - start;
   });
+  // Match the desktop's two-worker path. Bypass the single-photo cache and
+  // include adaptive scoring, series grouping and duplicate verification.
+  const batch = paths.length ? await page.evaluate(async () => {
+    const { CullingSession } = await import('/services/cullingSession.ts');
+    const { applySimilarity } = await import('/services/cullingGroups.ts');
+    const { files } = window.audit;
+    const results = new Map();
+    const start = performance.now();
+    const pool = Array.from({ length: Math.min(2, files.length) }, () => new CullingSession());
+    let next = 0, firstMs;
+    try {
+      await Promise.all(pool.map(async worker => {
+        while (next < files.length) {
+          const file = files[next++];
+          const analysis = await worker.analyze(file, true);
+          results.set(file.id, await worker.score(analysis, 'other', 'standard', 'full', 'balanced'));
+          firstMs ??= performance.now() - start;
+        }
+      }));
+      await applySimilarity(files, results, pool[0], 'other', 'full', 'auto');
+      const totalMs = performance.now() - start;
+      const bytes = new TextEncoder().encode(JSON.stringify(files.map(file => results.get(file.id))));
+      const sha256 = [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))]
+        .map(v => v.toString(16).padStart(2, '0')).join('');
+      return { lanes: pool.length, firstMs, totalMs, sha256 };
+    } finally { pool.forEach(worker => worker.close()); }
+  }) : undefined;
   for (let i = 0; i < paths.length; i++) assert.equal(digest(await readFile(paths[i])), hashes[i]);
   assert.deepEqual(errors, []); assert.deepEqual(external, []);
   assert.ok(photos.every(p => p.automatic !== 'unavailable'));
-  const report = { label, metrics, hotspots, photos, repeatMs, originalsUnchanged: true, external, errors };
+  const report = { label, metrics, hotspots, photos, batch, repeatMs, originalsUnchanged: true, external, errors };
   await mkdir('output/playwright', { recursive: true });
   await writeFile(join('output/playwright', `culling-perf-${label}.json`), JSON.stringify(report, null, 2));
   console.log(JSON.stringify({ ...report, photos: photos.map(({ result, ...row }) => ({ ...row, decision: result.decision })) }, null, 2));

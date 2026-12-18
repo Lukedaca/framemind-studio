@@ -57,8 +57,18 @@ try {
   await page.getByRole('heading',{name:'RAW soubory ke konverzi'}).waitFor();
   await click('Zrušit');
   await input.setInputFiles([png(1),png(2),png(3)]);
-  await click('Spustit lokální culling');
   const queue = page.getByRole('navigation',{name:'Fronta fotek'});
+  await queue.waitFor({timeout:60000});
+  await click('Import 01');
+  await input.setInputFiles(Array.from({length:24}, (_,i) => png(i + 4)));
+  await click('Zastavit');
+  await page.getByText('Běh zastaven. Dokončená měření zůstávají.',{exact:true}).waitFor();
+  await click('Přehled');
+  await click('Výběr 02');
+  await button('Spustit znovu').waitFor();
+  await click('Import 01');
+  await page.getByRole('radio',{name:/Začít novou sadu/}).click();
+  await input.setInputFiles([png(1),png(2),png(3)]);
   await queue.waitFor({timeout:60000});
   await click('Přehled');
   await checkOverviewWidth('.studio-set');
@@ -92,7 +102,7 @@ try {
   await click('Pokračovat v úpravách →');
   await page.getByRole('slider').first().waitFor();
   assert.deepEqual(errors,[]);
-  console.log('Studio workflow OK: home, EN, mobile, full-width overview, mixed import cancel, audit, undo, drop replace, single editor');
+  console.log('Studio workflow OK: home, EN, mobile, full-width overview, mixed import cancel, automatic analysis, stop, reopen, audit, undo, drop replace, single editor');
 } finally {
   await browser?.close();
   await server.close();

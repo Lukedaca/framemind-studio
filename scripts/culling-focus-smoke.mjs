@@ -44,7 +44,6 @@ try {
     name: `REVIEW_000${n}.png`, mimeType: 'image/png', buffer: Buffer.from(data, 'base64'),
   })));
   external.length = 0;
-  await page.getByRole('button', { name: 'Spustit lokální culling', exact: true }).click();
   await queue().waitFor();
   assert.match(await current().getAttribute('aria-label'), /REVIEW_0001/);
   await page.keyboard.press('ArrowRight');
