@@ -382,7 +382,6 @@ export type EditorAction = {
 
 export type View =
   | 'dashboard'
-  | 'graphics'
   | 'upload'
   | 'culling'
   | 'editor'

@@ -41,11 +41,8 @@ const Sidebar = ({ isOpen, onClose, onNavigate, currentView, activeAction, fileC
     { label: t.pipeline_step_retouch, view: 'editor', action: 'retouch', step: 4 },
     { label: t.pipeline_step_export, view: 'editor', action: 'export', step: 5 },
   ];
-  const studio: Item[] = [
-    { icon: <FmStudioIcon className={ic} />, label: t.nav_overview, view: 'dashboard' },
-    { icon: <svg className={ic} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden>
-      <rect x="2" y="3" width="16" height="14" rx="2" /><path d="M5 7h6M5 10h4M9 17l6-7 3 4" />
-    </svg>, label: language === 'cs' ? 'Grafika' : 'Graphics', view: 'graphics' },
+  const overview: Item = { icon: <FmStudioIcon className={ic} />, label: t.nav_overview, view: 'dashboard' };
+  const management: Item[] = [
     { icon: <FmProjectsIcon className={ic} />, label: t.nav_projects, view: 'projects' },
     { icon: <FmClientsIcon className={ic} />, label: t.nav_clients, view: 'clients' },
   ];
@@ -119,7 +116,7 @@ const Sidebar = ({ isOpen, onClose, onNavigate, currentView, activeAction, fileC
         </button>
 
         <nav className="custom-scrollbar flex-1 space-y-5 overflow-y-auto px-3 py-3" aria-label={t.nav_studio_section}>
-          <div className="space-y-1">{studio.slice(0, 2).map(row)}</div>
+          {row(overview)}
           <div>
             <p className="fm-eyebrow mb-2 px-2">{language === 'cs' ? 'Fotky' : 'Photos'}{fileCount > 0 && ' · ' + fileCount}</p>
             <div className="space-y-1">{(fileCount ? workflow : workflow.slice(0, 1)).map(row)}</div>
@@ -137,12 +134,12 @@ const Sidebar = ({ isOpen, onClose, onNavigate, currentView, activeAction, fileC
           </div>
           <div>
             <p className="fm-eyebrow mb-2 px-2">{language === 'cs' ? 'Správa' : 'Manage'}</p>
-            <div className="space-y-1">{studio.slice(2).map(row)}</div>
+            <div className="space-y-1">{management.map(row)}</div>
           </div>
         </nav>
 
         <div className="space-y-2 border-t border-hairline p-3">
-          {(storageStatus === 'error' || (currentView !== 'graphics' && (currentView !== 'editor' || fileCount === 0))) && <div className={`px-1 text-[12px] leading-snug ${storageStatus === 'error' ? 'text-[#ffb3c0]' : 'text-ink-400'}`} role="status" aria-live="polite">
+          {(storageStatus === 'error' || currentView !== 'editor' || fileCount === 0) && <div className={`px-1 text-[12px] leading-snug ${storageStatus === 'error' ? 'text-[#ffb3c0]' : 'text-ink-400'}`} role="status" aria-live="polite">
             {storageStatus === 'error' ? t.storage_save_failed : storageStatus === 'saving' ? t.storage_saving : t.storage_saved}
             {storageStatus === 'error' && <button onClick={retryStorage} className="mt-1 block underline">{t.storage_retry}</button>}
           </div>}

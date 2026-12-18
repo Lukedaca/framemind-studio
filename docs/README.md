@@ -3,7 +3,7 @@
 [FrameMind Studio 0.2.1 for Windows x64](https://github.com/Lukedaca/framemind-studio/releases/tag/v0.2.1) is the current unsigned development preview (309 MB).
 [Release notes and SHA-256](releases/0.2.1.md) · [Interface screenshots](../demo-screenshots/README.md)
 
-Import from Overview, check uncertain frames and compare designs in Graphics.
+Import photos from Overview and review uncertain frames and suggested rejects.
 
 Director groups related photos for review. The editor adds local RAW development,
 darkroom adjustments, retouch layers and batch delivery profiles. Technical culling

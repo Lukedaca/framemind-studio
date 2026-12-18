@@ -191,7 +191,7 @@ const UploadView: React.FC<UploadViewProps> = ({
             </div>
           </div>
         ) : (
-          <div className="flex h-full w-full max-w-5xl flex-col justify-center gap-4">
+          <div className={`flex h-full w-full flex-col justify-center gap-4 ${embedded ? '' : 'max-w-5xl'}`}>
             {existingCount > 0 && (
               <div className="fm-surface flex flex-wrap items-center justify-between gap-3 rounded-2xl px-5 py-3.5">
                 <p className="text-xs text-ink-300">{t.upload_current_set_banner.replace('{count}', String(existingCount))}</p>

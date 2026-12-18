@@ -18,10 +18,6 @@ Fotky můžete přetáhnout rovnou do Přehledu. Jedna se otevře v editoru, sad
 Po analýze otevřete **Prověřit návrhy**. Nejdřív projdete nejisté záběry, potom návrhy
 na vyřazení. Ruční volby zůstanou zachované.
 
-**Grafika** funguje i bez fotek. Zvolte pozadí, změňte vrstvy a připněte jednu z deseti
-variant k porovnání. Do PNG nebo JPEG uložíte aktivní návrh. V režimu 3D portrétů Studio
-používá přibalené fiktivní postavy a vynechá uživatelské fotografie i loga.
-
 ![Director ve FrameMind Studiu 0.2.1](demo-screenshots/studio-v021-20261217-director.webp)
 Autorem a správcem je [Lukáš Drštička (Lukedaca)](https://github.com/Lukedaca).
 
