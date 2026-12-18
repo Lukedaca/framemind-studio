@@ -800,7 +800,6 @@ main :is(.rounded-2xl,.rounded-3xl,.rounded-xl),.fm-panel button { border-radius
   .studio-shell>aside>div:last-child>p { display:none }
 }
 .studio-home { max-width:1200px; margin:auto; padding:clamp(16px,4vw,60px); color:#f1f3f7 }
-.studio-start { display:grid; grid-template-columns:minmax(0,1.8fr) minmax(260px,1fr); gap:20px }
 .studio-drop {
   display:flex; flex-direction:column; justify-content:center; align-items:center;
   text-align:center; min-height:clamp(310px,44vh,510px); padding:32px 16px;
@@ -808,22 +807,11 @@ main :is(.rounded-2xl,.rounded-3xl,.rounded-xl),.fm-panel button { border-radius
 }
 .studio-drop.is-dragging,.studio-drop:focus-within { border-color:#90b7ff; background:#192536 }
 .studio-drop.is-dragging>* { pointer-events:none }
-.studio-set,.studio-art { border:1px solid #34383f; border-radius:10px; background:#1b1d21; overflow:hidden }
-.studio-art { text-align:left; display:flex; flex-direction:column; padding-bottom:22px; gap:6px }
-.studio-art canvas { width:100%; min-height:140px; flex:1 1 0; object-fit:cover; margin-bottom:12px }
-.studio-art>span { padding:0 20px }
-.studio-art:hover { border-color:#8cb5ff }
+.studio-set { border:1px solid #34383f; border-radius:10px; background:#1b1d21; overflow:hidden }
 .studio-contact { display:flex; height:clamp(180px,30vh,350px); background:#0b0c0e; gap:3px }
 .studio-contact>img { flex:1; min-width:0; object-fit:contain }
 .studio-contact>div { display:grid; grid-auto-rows:minmax(0,1fr); width:23%; gap:3px }
 .studio-contact>div img { width:100%; height:100%; object-fit:cover }
-@media(max-width:800px) {
-  .studio-start { grid-template-columns:minmax(0,1fr); gap:14px }
-  .studio-art { display:grid; grid-template-columns:30% 1fr; gap:2px; padding:0 }
-  .studio-art canvas { grid-row:1/3; height:100%; min-height:88px; margin:0 }
-  .studio-art>span { align-self:end; padding:8px 12px 0; font-size:16px }
-  .studio-art>span:last-child { align-self:start; padding:0 12px 10px; font-size:12px }
-}
 .studio-active header { min-height:52px;padding:6px 12px;gap:6px }
 .studio-active header h1 { font-size:17px }
 @media(max-width:1300px) {

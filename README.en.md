@@ -18,10 +18,6 @@ Drop photos directly on Overview. A single photo opens in the editor and a batch
 selection. **Check suggestions** prioritises uncertain frames and suggested rejects while
 skipping manual decisions.
 
-**Graphics** also works without photos. Choose a background, adjust the layers and pin one
-of ten variations to compare it with the export choice. Save as PNG or JPEG. Portrait mode
-uses bundled fictional 3D characters and excludes uploaded photos and logos.
-
 ![Director in FrameMind Studio 0.2.1](demo-screenshots/studio-v021-20261217-director.webp)
 The author and maintainer is [Lukáš Drštička (Lukedaca)](https://github.com/Lukedaca).
 

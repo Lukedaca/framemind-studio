@@ -2,7 +2,7 @@
 import { chromium } from 'playwright';
 import { preview } from 'vite';
 import assert from 'node:assert/strict';
-import { mkdir, readFile } from 'node:fs/promises';
+import { mkdir } from 'node:fs/promises';
 
 const root = 'http://127.0.0.1:4189';
 const server = await preview({build:{outDir:'dist-desktop'},preview:{host:'127.0.0.1',port:4189,strictPort:true}});
@@ -27,6 +27,13 @@ try {
   await mkdir('output/playwright',{recursive:true});
   await page.goto(root);
   await button('Vybrat fotky').waitFor();
+  assert.deepEqual(await page.locator('aside nav .fm-nav-item .flex-1').allTextContents(), ['Přehled', 'Import', 'Projekty', 'Klienti']);
+  const checkOverviewWidth = async selector => {
+    const width = await page.locator(selector).evaluate(el => el.getBoundingClientRect().width);
+    const projectsWidth = await page.locator('.studio-home > section').last().evaluate(el => el.getBoundingClientRect().width);
+    assert.ok(Math.abs(width - projectsWidth) < 1, 'Overview must use the full content width');
+  };
+  await checkOverviewWidth('.studio-drop');
   await shot('home');
   await click('EN');
   await button('Choose photos').waitFor();
@@ -35,22 +42,7 @@ try {
   await shot('mobile');
   await page.setViewportSize({width:1366,height:768});
   await click('CZ');
-  await page.locator('.studio-art').click();
-  await click('Pozadí Hory');
-  await page.getByText(/^Vrstvy pozadí/).click();
-  await click('Déšť');
-  assert.equal(await button('Déšť').getAttribute('aria-pressed'),'true');
-  await click('Měsíc');
-  assert.equal(await button('Slunce').getAttribute('aria-pressed'),'false');
-  await click('Připnout k porovnání');
-  await click('Varianta 2');
-  await page.locator('.art-reference canvas').waitFor();
-  await shot('pair');
-  const current = page.locator('.art-preview:not(.art-reference) canvas');
-  const image = await current.evaluate(c => c.toDataURL().split(',')[1]);
-  const [download] = await Promise.all([page.waitForEvent('download'),click('Uložit obrázek')]);
-  assert.ok((await readFile(await download.path())).equals(Buffer.from(image,'base64')));
-  await click('Přehled');
+  await button('Vybrat fotky').waitFor();
   const buffer = Buffer.from(await page.evaluate(()=>{
     const c=document.createElement('canvas');
     c.width=640; c.height=400;
@@ -69,6 +61,7 @@ try {
   const queue = page.getByRole('navigation',{name:'Fronta fotek'});
   await queue.waitFor({timeout:60000});
   await click('Přehled');
+  await checkOverviewWidth('.studio-set');
   await page.getByRole('button',{name:/^Prověřit návrhy/}).click();
   await queue.waitFor();
   await shot('check');
@@ -99,7 +92,7 @@ try {
   await click('Pokračovat v úpravách →');
   await page.getByRole('slider').first().waitFor();
   assert.deepEqual(errors,[]);
-  console.log('Studio workflow OK: home, EN, mobile, layers, pin, PNG bytes, mixed import cancel, audit, undo, drop replace, single editor');
+  console.log('Studio workflow OK: home, EN, mobile, full-width overview, mixed import cancel, audit, undo, drop replace, single editor');
 } finally {
   await browser?.close();
   await server.close();

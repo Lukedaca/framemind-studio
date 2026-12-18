@@ -2,6 +2,12 @@
 
 Current Windows preview · [FrameMind Studio 0.2.1](0.2.1.md)
 
+## Changes since 0.2.1
+
+Overview now uses the full content width for photo import or the current set.
+The Graphics workspace and bundled 3D portraits have been removed. Existing
+graphics drafts remain in local storage and can be opened in 0.2.1.
+
 ## Archived development log before 0.1.7
 
 The dated observations below describe development before publication. Statements

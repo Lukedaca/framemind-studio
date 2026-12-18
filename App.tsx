@@ -2,7 +2,6 @@ import React, { useState, useEffect, useCallback, useReducer, useRef, Suspense, 
 
 // Views (lazy-loaded for faster initial startup)
 const DashboardView = lazy(() => import('./components/DashboardView'));
-const GraphicsView = lazy(() => import('./components/GraphicsView'));
 const UploadView = lazy(() => import('./components/UploadView'));
 const EditorView = lazy(() => import('./components/EditorView'));
 const CullingView = lazy(() => import('./components/CullingView'));
@@ -255,7 +254,7 @@ function App() {
       setGalleryProjectId(id);
       push(`/gallery/${id}`);
     }
-    if (newView === 'dashboard' || newView === 'graphics' || newView === 'upload' || newView === 'editor' || newView === 'culling') {
+    if (newView === 'dashboard' || newView === 'upload' || newView === 'editor' || newView === 'culling') {
       if (window.location.pathname !== '/') push('/');
     }
     if (newView === 'editor' || action === 'audit') localStorage.removeItem('fm.director');
@@ -298,8 +297,6 @@ function App() {
 
   const renderView = () => {
     switch (view) {
-      case 'graphics':
-        return <GraphicsView files={files} activeFileId={activeFileId} onToggleSidebar={toggleSidebar} addNotification={addNotification} />;
       case 'upload':
         return (
           <UploadView
@@ -412,7 +409,7 @@ function App() {
   }
 
   return (
-    <div className={'studio-shell flex h-[100dvh] w-screen overflow-hidden font-sans '+(view==='editor'||view==='culling'||view==='graphics'?'studio-active':'')}>
+    <div className={'studio-shell flex h-[100dvh] w-screen overflow-hidden font-sans '+(view==='editor'||view==='culling'?'studio-active':'')}>
       <Sidebar
         isOpen={isSidebarOpen}
         onClose={() => setIsSidebarOpen(false)}
