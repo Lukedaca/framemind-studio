@@ -1,8 +1,8 @@
 # Unreleased
 
-Current Windows preview · [FrameMind Studio 0.2.2](0.2.2.md)
+Current Windows preview · [FrameMind Studio 0.2.3](0.2.3.md)
 
-## Automatický výběr po importu
+## Automatický výběr po importu ve verzi 0.2.3
 
 Po importu více fotek se spustí místní analýza. Jediná fotka v nové sadě se
 otevře v editoru. Zastavený výběr lze znovu otevřít bez automatického spuštění.
