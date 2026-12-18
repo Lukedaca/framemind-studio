@@ -5,7 +5,7 @@ Engine `local-2.0` měří rozmazání hran v pixelech po celém záběru, obrys
 a vlastní technické metriky pro automatické označení ponechat, zkontrolovat nebo
 vyřadit. Stejný postup platí pro JPEG z libovolného fotoaparátu, telefon i vložený
 náhled RAW; značková metadata ostření se nečtou. Ruční rozhodnutí fotografa mají přednost.
-Návod odpovídá [vydání 0.2.2](releases/0.2.2.md). V editoru můžete podporovaný RAW
+Návod odpovídá [vydání 0.2.3](releases/0.2.3.md). V editoru můžete podporovaný RAW
 vyvolat samostatně přes LibRaw. Výběr nadále pracuje s vloženým JPEG.
 
 ## Prověřit návrhy
@@ -29,9 +29,9 @@ Zpět obnoví předchozí sadu. Hvězdičky jsou samostatné návrhy.
 
 ## Výběr a prohlížení originálů
 
-1. Po importu více fotek se v aktuálním zdrojovém kódu otevře **Výběr** a místní
+1. Po importu více fotek se ve verzi 0.2.3 otevře **Výběr** a místní
    analýza se spustí sama. Tlačítkem **Zastavit** přerušíte měření a už hotové
-   výsledky zůstanou v sadě. Ve vydání 0.2.2 zvolte **Spustit lokální culling**.
+   výsledky zůstanou v sadě.
    Žánrový profil je volitelný a mění váhy technických metrik.
 2. Po měření se otevře **Fotka po fotce**. **K** znamená ponechat,
    **R** zkontrolovat a **X** vyřadit. Volba se uloží a posune na další snímek;
@@ -351,7 +351,7 @@ oblasti u 246 snímků, bez nedostupného modelu: 196 ponechat, 40 kontrola,
 15 vyřadit. Originální soubory měly stejné kontrolní součty. Jde o jednu
 neoznačkovanou sadu, nikoli obecnou přesnost nebo shodu s výběrem fotografa.
 Aktuální stav distribuce a rozsah ověření:
-[vydání 0.2.2](releases/0.2.2.md). Rozhraní najdete zde
+[vydání 0.2.3](releases/0.2.3.md). Rozhraní najdete zde
 [aktuální snímky](../demo-screenshots/README.md).
 
 ## Historické ověření enginu local-1.5
