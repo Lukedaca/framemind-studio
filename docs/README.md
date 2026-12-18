@@ -1,7 +1,7 @@
 # FrameMind Studio documentation
 
-[FrameMind Studio 0.2.1 for Windows x64](https://github.com/Lukedaca/framemind-studio/releases/tag/v0.2.1) is the current unsigned development preview (309 MB).
-[Release notes and SHA-256](releases/0.2.1.md) · [Interface screenshots](../demo-screenshots/README.md)
+[FrameMind Studio 0.2.2 for Windows x64](https://github.com/Lukedaca/framemind-studio/releases/tag/v0.2.2) is the current unsigned development preview (303 MB).
+[Release notes and SHA-256](releases/0.2.2.md) · [Interface screenshots](../demo-screenshots/README.md)
 
 Import photos from Overview and review uncertain frames and suggested rejects.
 
