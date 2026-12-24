@@ -86,7 +86,7 @@ export function computeFinalScore(metrics: CullingMetrics, genre: CullingGenre |
   return Math.round(Object.values(computeScoreBreakdown(metrics, genre, intent, target)).reduce((sum, item) => sum + item.contribution, 0));
 }
 
-type DecisionContext = Pick<CullingResult, 'duplicateGroupId' | 'isBestInGroup' | 'groupKind' | 'similarityToBest' | 'relativeSharpness' | 'scoreGap' | 'referenceDetailConfidence' | 'relativeNativeSharpness' | 'referenceNativeSharpness' | 'duplicateVerified' | 'intent' | 'focusComparisonVerified' | 'relativeFocusSharpness' | 'referenceFocusSharpness' | 'target' | 'strictness' | 'opticalSeriesBlur' | 'referenceOpticalBlur' | 'opticalSeriesRatio'>;
+type DecisionContext = Pick<CullingResult, 'duplicateGroupId' | 'isBestInGroup' | 'groupKind' | 'similarityToBest' | 'relativeSharpness' | 'scoreGap' | 'referenceDetailConfidence' | 'relativeNativeSharpness' | 'referenceNativeSharpness' | 'duplicateVerified' | 'intent' | 'focusComparisonVerified' | 'relativeFocusSharpness' | 'referenceFocusSharpness' | 'target' | 'strictness' | 'opticalSeriesBlur' | 'referenceOpticalBlur' | 'opticalSeriesRatio' | 'blurLimit'>;
 // Texture-energy blur signals. Measured edge blur in pixels supersedes them.
 const TEXTURE_SOFT_RISKS = ['cull_risk_auto_soft', 'cull_risk_native_soft', 'cull_risk_preview_soft', 'cull_risk_detail_outside_grid', 'cull_risk_soft_vs_series', 'cull_risk_low_detail'];
 /**
@@ -94,6 +94,26 @@ const TEXTURE_SOFT_RISKS = ['cull_risk_auto_soft', 'cull_risk_native_soft', 'cul
  * astro photo, not a ruined exposure: an eclipsed Moon covers about 0.1 %.
  */
 const MIN_OBJECT_SHARE = 0.0001;
+/**
+ * Blur of the sharpest place in the frame (output pixels) above which the photo counts
+ * as blurred. Measured on 26 shoots (5,515 photos, 767 delivered): above 1.3 px lie
+ * 71 photos, 3 of them delivered; above 1.2 px 113 and 11; above 1.1 px 188 and 26.
+ * Below about 1.1 px blur no longer tells delivered photos from the rest.
+ */
+export const BLUR_LIMITS: Record<CullingStrictnessLevel, number> = { conservative: 1.3, balanced: 1.2, strict: 1.1 };
+/**
+ * Blur of the sharpest measured place in output pixels: the one number that decides a
+ * blur rejection. Undefined when the frame offers too few edges or holds crisp fine
+ * texture (print, dense mesh) that has no isolated edges to measure.
+ */
+export function blurEvidence(metrics: CullingMetrics, target: CullingOutputTarget): number | undefined {
+  if (!reliableOptics(metrics.optics)) return undefined;
+  const native = metrics.native, auto = metrics.automatic?.summary;
+  const crisp = native ? native.maxSharpnessScore >= 0.72 && native.maxLaplacianVariance >= 45 && native.maxEdgeAcutance >= 0.02
+    : metrics.sharpnessScore >= 0.72 && (metrics.technical?.laplacianVariance ?? 0) >= 45;
+  if (crisp || (auto && auto.maxSharpnessScore >= 0.72 && auto.maxLaplacianVariance >= 45 && auto.maxEdgeAcutance >= 0.02)) return undefined;
+  return sharpestTile(metrics.optics) * outputScale(target, metrics.optics.sourceWidth, metrics.optics.sourceHeight);
+}
 const TEXTURE_BLUR_REJECTS = ['cull_reason_native_blur', 'cull_reason_auto_blur', 'cull_reason_soft_alternative'];
 /**
  * Most object outlines are soft while the texture beside them is sharp: the focus
@@ -234,19 +254,7 @@ export function deriveTechnicalDecision(metrics: CullingMetrics, finalScore: num
   } else if (optical && !opticalMotionReject && !opticalMotionReview) {
     risks.push(optical.kind === 'focus-elsewhere' ? 'cull_risk_optics_focus_elsewhere' : 'cull_risk_optics_soft');
   }
-  // Fine print or dense mesh has no isolated step edges; only genuinely crisp fine texture
-  // (high Laplacian variance + acutance) vetoes an optical blur verdict in balanced/strict modes.
-  const textureDetail = nativeSharpness(metrics) >= 0.6 || (metrics.native?.maxSharpnessScore ?? 0) >= 0.6 ||
-    risks.includes('cull_risk_detail_outside_grid') || (auto?.summary?.maxSharpnessScore ?? 0) >= 0.6;
-  const strongFineTexture =
-    (!metrics.native && metrics.sharpnessScore >= 0.72 && technical.laplacianVariance >= 45) ||
-    (!!metrics.native && metrics.native.maxSharpnessScore >= 0.72 && metrics.native.maxLaplacianVariance >= 45 && metrics.native.maxEdgeAcutance >= 0.02) ||
-    (!!auto?.summary && auto.summary.maxSharpnessScore >= 0.72 && auto.summary.maxLaplacianVariance >= 45 && auto.summary.maxEdgeAcutance >= 0.02);
-  const opticalBlur = strictness === 'conservative'
-    ? optical?.kind === 'frame-blurred' && sharpestTile(metrics.optics!) * scale > OUTPUT_SHARP && !textureDetail
-    : strictness === 'strict'
-      ? (optical?.kind === 'frame-blurred' || (optical?.kind === 'frame-soft' && (optical.outputBlur ?? 0) >= 1.3)) && !strongFineTexture
-      : optical?.kind === 'frame-blurred' && !strongFineTexture;
+  const opticalBlur = !!optical && (blurEvidence(metrics, target) ?? 0) > (context.blurLimit ?? BLUR_LIMITS[strictness]);
   // Out-of-focus main object (including back-focus onto a sharp background).
   const subjectSharpTexture = !!auto?.summary && auto.summary.maxSharpnessScore >= 0.72 &&
     auto.summary.maxLaplacianVariance >= 45 && auto.summary.maxEdgeAcutance >= 0.02;
@@ -283,7 +291,9 @@ export function deriveTechnicalDecision(metrics: CullingMetrics, finalScore: num
     ...(redundantCopy ? ['cull_reason_redundant_copy'] : []),
     ...(assessBlur && (muchSofterAlternative || muchSofterNativeAlternative) ? ['cull_reason_soft_alternative'] : []),
     ...(softerSelectedAlternative ? ['cull_reason_focus_alternative'] : []),
-  ].filter(reason => !optical || !TEXTURE_BLUR_REJECTS.includes(reason) || !opticallySharp);
+    // Texture energy rejected delivered photos as often as any others; where edge blur
+    // was measured, only that measurement may reject.
+  ].filter(reason => !optical || !TEXTURE_BLUR_REJECTS.includes(reason));
   if (intent !== 'standard') reasons.push('cull_reason_intent_' + intent);
   const decision = rejectReasons.length ? 'reject' : risks.length || finalScore < 75 ? 'review' : 'keep';
   reasons.unshift(...rejectReasons);
@@ -311,11 +321,11 @@ export function buildCullingResult(analysis: PhotoAnalysis, genre: CullingGenre 
 
 /** Delivery size and strictness are judgements, not measurements: changing them never needs the pixels again. */
 export function rescoreCullingResult(result: CullingResult, genre: CullingGenre | null, target: CullingOutputTarget = result.target ?? 'full',
-  strictness: CullingStrictnessLevel = result.strictness ?? 'balanced'): CullingResult {
+  strictness: CullingStrictnessLevel = result.strictness ?? 'balanced', blurLimit?: number): CullingResult {
   if (result.engineVersion !== CULLING_ENGINE_VERSION || result.analysisStatus === 'error') return result;
   const finalScore = computeFinalScore(result.metrics, genre, result.intent, target);
-  return { ...result, target, strictness, finalScore, genre: genre ?? undefined, scoreBreakdown: computeScoreBreakdown(result.metrics, genre, result.intent, target),
-    ...deriveTechnicalDecision(result.metrics, finalScore, { ...result, target, strictness }) };
+  return { ...result, target, strictness, blurLimit, finalScore, genre: genre ?? undefined, scoreBreakdown: computeScoreBreakdown(result.metrics, genre, result.intent, target),
+    ...deriveTechnicalDecision(result.metrics, finalScore, { ...result, target, strictness, blurLimit }) };
 }
 
 /**
@@ -368,11 +378,8 @@ export function recommendCullingStrictness(results: CullingResult[], target: Cul
   if (opticalCoverage < 0.4 || (baselineBlur !== undefined && baselineBlur > 1.05) || sharpShare < 0.30) {
     return { level: 'conservative', reason: 'cull_strict_auto_conservative_soft', stats };
   }
-  if (valid.length >= 12 && opticalCoverage >= 0.6 && medianNoise < 4.5 &&
-      baselineBlur !== undefined && baselineBlur <= 0.80 &&
-      (sharpShare >= 0.55 || (sharpShare >= 0.45 && seriesShare >= 0.25))) {
-    return { level: 'strict', reason: 'cull_strict_auto_strict', stats };
-  }
+  // Strict stays the photographer's own choice: a sharp set does not make delivered
+  // photos safer from it (17 of 767 lost on 26 shoots, balanced 6).
   return { level: 'balanced', reason: 'cull_strict_auto_balanced', stats };
 }
 

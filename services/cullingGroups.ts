@@ -10,7 +10,9 @@ export async function applySimilarity(
   selectedGenre: CullingGenre,
   selectedTarget: CullingOutputTarget,
   selectedStrictnessMode: CullingStrictnessMode,
-  cancelled: () => boolean = () => false
+  cancelled: () => boolean = () => false,
+  /** Learned from the photographer's own shoots; overrides the strictness level's blur limit. */
+  blurLimit?: number,
 ) {
   const assignments = await session.group(files.flatMap(file => {
     const r = workMap.get(file.id);
@@ -48,6 +50,6 @@ export async function applySimilarity(
         catch (error) { if ((error as Error).name === 'AbortError' || cancelled()) throw error; }
       }
     }
-    workMap.set(id, rescoreCullingResult({ ...base, ...assignment, duplicateVerified: verified }, selectedGenre, selectedTarget, effectiveStrictness));
+    workMap.set(id, rescoreCullingResult({ ...base, ...assignment, duplicateVerified: verified }, selectedGenre, selectedTarget, effectiveStrictness, blurLimit));
   }
 }

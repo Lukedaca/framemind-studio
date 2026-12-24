@@ -4,6 +4,8 @@ import { CULLING_GENRES, CULLING_INTENTS, CULLING_ENGINE_VERSION, CULLING_STRICT
 import { CULLING_TARGETS, opticsVerdict, outputScale, reliableOptics, OUTPUT_SHARP, OUTPUT_SOFT } from '../utils/cullingOptics';
 import { CullingSession } from '../services/cullingSession';
 import { applySimilarity } from '../services/cullingGroups';
+import { loadProfile, setLossLimit } from '../services/cullingProfileStore';
+import { LOSS_LIMITS, deliveredNeeded, safeguard } from '../utils/cullingSafeguard';
 import { SparklesIcon, StackIcon, XCircleIcon } from './icons';
 import Aperture from './common/Aperture';
 import Header from './Header';
@@ -92,6 +94,7 @@ const CullingView: React.FC<CullingViewProps> = ({ files, onSetFiles, addNotific
   const [intent, setIntent] = useState<CullingIntent>(() => files.find(f => f.culling?.intent)?.culling?.intent ?? 'standard');
   const [target, setTarget] = useState<CullingOutputTarget>(() => files.find(f => f.culling?.target)?.culling?.target ?? 'full');
   const [strictnessMode, setStrictnessMode] = useState<CullingStrictnessMode>('auto');
+  const [profile, setProfile] = useState(loadProfile);
   const [filter, setFilter] = useState<Filter>('all');
   const [focusFilter, setFocusFilter] = useState<FocusFilter>(startAudit ? 'audit' : 'all');
   const [collapseSeries, setCollapseSeries] = useState(true);
@@ -121,6 +124,11 @@ const CullingView: React.FC<CullingViewProps> = ({ files, onSetFiles, addNotific
     () => recommendCullingStrictness([...cullingMap.values()], target),
     [cullingMap, target]
   );
+  const guard = safeguard(profile.evidence[genre], target, profile.lossLimit);
+  const guarded = strictnessMode === 'auto' && !!guard;
+  /** The limit learned from finished shoots replaces the general one only in Auto. */
+  const blurLimitFor = (g: CullingGenre, t: CullingOutputTarget, mode: CullingStrictnessMode, p = profile) =>
+    mode === 'auto' ? safeguard(p.evidence[g], t, p.lossLimit)?.blurLimit : undefined;
   const resolvedStrictness: CullingStrictnessLevel = strictnessMode === 'auto' ? autoRecommendation.level : strictnessMode;
 
   useEffect(() => {
@@ -154,7 +162,8 @@ const CullingView: React.FC<CullingViewProps> = ({ files, onSetFiles, addNotific
     force = false,
     overrideIntent?: CullingIntent,
     overrideTarget?: CullingOutputTarget,
-    overrideStrictnessMode?: CullingStrictnessMode
+    overrideStrictnessMode?: CullingStrictnessMode,
+    overrideProfile = profile
   ) => {
     if (!files.length || sessionRef.current) return;
     const selectedTarget = overrideTarget ?? target;
@@ -222,7 +231,8 @@ const CullingView: React.FC<CullingViewProps> = ({ files, onSetFiles, addNotific
       }
       if (!cancelledRef.current && sessionRef.current === session) {
         setPhase('grouping');
-        await applySimilarity(files, workMap, session, selectedGenre, selectedTarget, selectedStrictnessMode, () => cancelledRef.current);
+        await applySimilarity(files, workMap, session, selectedGenre, selectedTarget, selectedStrictnessMode, () => cancelledRef.current,
+          blurLimitFor(selectedGenre, selectedTarget, selectedStrictnessMode, overrideProfile));
       }
     } catch (error) {
       if ((error as Error).name !== 'AbortError' && !cancelledRef.current) { runFailed = true; addNotification(tr('cull_worker_failed'), 'error'); }
@@ -238,6 +248,12 @@ const CullingView: React.FC<CullingViewProps> = ({ files, onSetFiles, addNotific
         if (!runFailed) addNotification(cancelledRef.current ? tr('cull_stopped') : tr('cull_complete'), 'info');
       }
     }
+  };
+  // Learning can take an hour; its end must see the settings of that moment.
+  const applyProfileRef = useRef<(next: typeof profile) => void>(() => {});
+  applyProfileRef.current = next => {
+    setProfile(next);
+    if (strictnessMode === 'auto' && mapRef.current.size) void runCulling(genre, true, false, undefined, target, strictnessMode, next);
   };
   // Only a new import requests analysis. Undo, reopening a project and stopping
   // a run must never start another one. Cancel the deferred StrictMode mount.
@@ -268,7 +284,7 @@ const CullingView: React.FC<CullingViewProps> = ({ files, onSetFiles, addNotific
         next.set(file.id, { ...result, manualDecision: previous?.manualDecision });
         setProgress({ current: index + 1, total: selectedFiles.length });
       }
-      await applySimilarity(files, next, session, genre, target, strictnessMode, () => cancelledRef.current);
+      await applySimilarity(files, next, session, genre, target, strictnessMode, () => cancelledRef.current, blurLimitFor(genre, target, strictnessMode));
       if (mountedRef.current && sessionRef.current === session) {
         sessionRef.current = null;
         setCullingMap(next); commitToFiles(next, tr('cull_focus_history'));
@@ -506,6 +522,11 @@ const CullingView: React.FC<CullingViewProps> = ({ files, onSetFiles, addNotific
     return () => window.removeEventListener('keydown', handler);
   }, [director, momentIndex, groups, visibleFiles, focusVisibleFiles, focusedId, currentId, inspectionIds, showFocus, finished, showShortcuts, currentSeriesMembers, onUndo, canUndo, commitToFiles]);
 
+  const evidence = profile.evidence[genre], locale = language === 'cs' ? 'cs-CZ' : 'en-GB';
+  const fill = (key: string, values: Record<string, number>) => Object.entries(values)
+    .reduce((text, [name, value]) => text.replace(`{${name}}`, value.toLocaleString(locale)), tr(key));
+  const guardText = guard ? fill('cull_guard_evidence', { ...guard })
+    : evidence ? fill('cull_guard_few', { need: deliveredNeeded(profile.lossLimit), have: evidence.delivered }) : tr('cull_guard_empty');
   const phaseLabel = phase === 'analyzing' ? tr('cull_phase_local') : phase === 'grouping' ? tr('cull_phase_grouping') : null;
   const etaLabel = etaSeconds === null ? null : etaSeconds >= 90
     ? tr('cull_focus_eta_min').replace('{min}', String(Math.ceil(etaSeconds / 60)))
@@ -679,9 +700,9 @@ const CullingView: React.FC<CullingViewProps> = ({ files, onSetFiles, addNotific
           <div role="radiogroup" aria-labelledby="culling-strictness-label" className="fm-seg">
             {CULLING_STRICTNESS_MODES.map(value => {
               const label = value === 'auto' && scored > 0
-                ? `${tr('cull_strict_auto')} · ${tr('cull_strict_' + autoRecommendation.level)}`
+                ? `${tr('cull_strict_auto')} · ${guard ? tr('cull_guard_auto') : tr('cull_strict_' + autoRecommendation.level)}`
                 : tr('cull_strict_' + value);
-              const hint = value === 'auto' && scored > 0 ? tr(autoRecommendation.reason) : undefined;
+              const hint = value === 'auto' && scored > 0 ? guard ? guardText : tr(autoRecommendation.reason) : undefined;
               return <button key={value} role="radio" aria-checked={strictnessMode === value} disabled={isRunning}
                 title={hint}
                 className={strictnessMode === value ? 'is-active' : ''} onClick={() => {
@@ -756,10 +777,23 @@ const CullingView: React.FC<CullingViewProps> = ({ files, onSetFiles, addNotific
               {tr('cull_title')}
             </h2>
             <p className="text-xs text-gray-400 leading-relaxed">{tr('cull_desc')}</p>
-            {strictnessMode === 'auto' && scored > 0 && (
+            {strictnessMode === 'auto' && scored > 0 && !guarded && (
               <p className="mt-2 rounded-lg border border-white/10 bg-white/[0.03] px-2.5 py-1.5 text-[11px] leading-snug text-ink-200">
                 {tr(autoRecommendation.reason)}
               </p>
+            )}
+            {strictnessMode === 'auto' && scored > 0 && (
+              <div data-testid="culling-guard" className="mt-2 rounded-lg border border-white/10 bg-white/[0.03] px-2.5 py-2 space-y-1.5">
+                <label className="flex items-center justify-between gap-2 text-[11px] font-bold text-ink-200">
+                  {tr('cull_guard_title')}
+                  <select value={profile.lossLimit} disabled={isRunning || !evidence}
+                    onChange={e => applyProfileRef.current(setLossLimit(Number(e.target.value)))}
+                    className="bg-elevated border border-border-subtle rounded px-1.5 py-1 text-xs text-white disabled:opacity-40">
+                    {LOSS_LIMITS.map(limit => <option key={limit} value={limit}>{(limit * 100).toLocaleString(locale)} %</option>)}
+                  </select>
+                </label>
+                <p className="text-[11px] leading-snug text-ink-200">{guardText}</p>
+              </div>
             )}
           </div>
 
@@ -843,7 +877,8 @@ const CullingView: React.FC<CullingViewProps> = ({ files, onSetFiles, addNotific
           </div>}
 
           {scored > 0 && <CullingEyePanel files={files} cullingMap={cullingMap} genre={genre} disabled={isRunning} tr={tr}
-            notify={addNotification} onSelection={applyEyeSelection} />}
+            notify={addNotification} profile={profile} onProfile={setProfile} onProfileReady={next => applyProfileRef.current(next)}
+            onSelection={applyEyeSelection} />}
 
           {/* Profil, záměr a omezení (kompaktní, rozbalitelné — výchozí otevřené pro snadný přístup) */}
           <details open className="rounded-2xl border border-border-subtle bg-elevated/40 p-3.5 space-y-3">

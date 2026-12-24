@@ -1,10 +1,11 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { CullingGenre, CullingResult, UploadedFile } from '../types';
 import { CRITERIA, type Criterion } from '../utils/cullingCriteria';
 import { explain, rank, standardize } from '../utils/cullingProfile';
-import { pairArchive } from '../utils/archive';
+import { archiveShoots, pairArchive } from '../utils/archive';
+import { shootEvidence } from '../utils/cullingSafeguard';
 import { moments, shortlist } from '../utils/moments';
-import { forgetProfile, learnShoot, loadProfile } from '../services/cullingProfileStore';
+import { addEvidence, archivePrint, forgetProfile, learnShoot, loadProfile, type StoredProfile } from '../services/cullingProfileStore';
 import { CullingSession } from '../services/cullingSession';
 import { isRawFile, processRawFile } from '../utils/rawProcessor';
 import { getEffectiveDecision } from '../utils/cullingEngine';
@@ -17,16 +18,21 @@ interface Props {
   tr: (key: string) => string;
   notify: (message: string, type?: 'info' | 'error') => void;
   /** Marks the automatic selection (and its reasons) on the results; never changes a decision. */
+  profile: StoredProfile;
+  onProfile: (profile: StoredProfile) => void;
+  /** Learning ended or the profile was forgotten: judge the open set again. */
+  onProfileReady: (profile: StoredProfile) => void;
   onSelection: (picks: Map<string, { score: number; why: string[] }>) => void;
 }
 
 const criteriaOf = (result?: CullingResult) => result?.metrics.criteria?.version === 1 ? result.metrics.criteria.values as Record<Criterion, number> : undefined;
 
 /** Automatic selection: what the profile has learned from the photographer's decisions, selecting, and learning. */
-const CullingEyePanel: React.FC<Props> = ({ files, cullingMap, genre, disabled, tr, notify, onSelection }) => {
-  const [profile, setProfile] = useState(loadProfile);
+const CullingEyePanel: React.FC<Props> = ({ files, cullingMap, genre, disabled, tr, notify, profile, onProfile: setProfile, onProfileReady, onSelection }) => {
   const [busy, setBusy] = useState<string | null>(null);
-  const originalsRef = useRef<HTMLInputElement>(null), publishedRef = useRef<HTMLInputElement>(null);
+  const originalsRef = useRef<HTMLInputElement>(null), publishedRef = useRef<HTMLInputElement>(null), archiveRef = useRef<HTMLInputElement>(null);
+  const stopRef = useRef<(() => void) | null>(null);
+  useEffect(() => () => stopRef.current?.(), []);
   const originals = useRef<File[]>([]);
   const learned = profile.genres[genre];
   const measured = files.filter(f => criteriaOf(cullingMap.get(f.id)));
@@ -60,30 +66,51 @@ const CullingEyePanel: React.FC<Props> = ({ files, cullingMap, genre, disabled, 
     if (next) { setProfile(next); notify(tr('cull_eye_learned'), 'info'); } else notify(tr('cull_eye_nothing_new'), 'info');
   };
 
-  /** A finished shoot: every original against the photos the photographer published from it. */
-  const learnArchive = async (published: File[]) => {
-    const sources = originals.current.filter(f => isRawFile(f) || f.type.startsWith('image/'));
-    const output = published.filter(f => f.type.startsWith('image/') || isRawFile(f));
-    const pairs = pairArchive(sources.map(f => f.name), output.map(f => f.name));
-    if (!pairs.selected.size || pairs.ambiguous || pairs.unresolved) {
-      originals.current = [];
-      notify(tr('cull_eye_archive_empty') + ' (' + pairs.selected.size + '/' + output.length + ')', 'error'); return;
+  /** Finished shoots: every original against the photos the photographer delivered from it. */
+  const learnShoots = async (shoots: { originals: File[]; delivered: File[] }[]) => {
+    const paired = shoots.map(s => ({ ...s, pairs: pairArchive(s.originals.map(f => f.name), s.delivered.map(f => f.name)) }));
+    // One shoot the photographer pointed at must match completely; inside a whole
+    // archive a stray export is normal, but ambiguous originals never teach.
+    const usable = paired.filter(s => s.pairs.selected.size && !s.pairs.ambiguous && (shoots.length > 1 || !s.pairs.unresolved));
+    if (!usable.length) {
+      notify(`${tr('cull_eye_archive_empty')} (${paired[0]?.pairs.selected.size ?? 0}/${paired[0]?.delivered.length ?? 0})`, 'error'); return;
     }
-    const session = new CullingSession(), rows: Record<Criterion, number>[] = [], picked: boolean[] = [];
+    const fresh = usable.filter(s => !profile.measured.includes(archivePrint(genre, s.originals, s.pairs.selected.size)));
+    if (!fresh.length) { notify(tr('cull_eye_nothing_new'), 'info'); return; }
+    const sessions = [new CullingSession(), new CullingSession()];
+    let stopped = false, done = 0, learnedShoots = 0;
+    stopRef.current = () => { stopped = true; sessions.forEach(s => s.close()); };
+    const total = fresh.reduce((sum, s) => sum + s.originals.length, 0);
+    setBusy(`${tr('cull_eye_archive_progress')} 0 / ${total}`);
     try {
-      for (const [i, file] of sources.entries()) {
-        setBusy(`${tr('cull_eye_archive_progress')} ${i + 1} / ${sources.length}`);
-        try {
-          const image = isRawFile(file) ? await processRawFile(file) : file;
-          rows.push(await session.criteria(image)); picked.push(pairs.selected.has(i));
-        } catch { /* unreadable file: skip it, the rest still teaches */ }
+      for (const shoot of fresh) {
+        const measured: ({ row: Record<Criterion, number>; metrics: CullingResult['metrics']; delivered: boolean } | undefined)[] = [];
+        let next = 0;
+        await Promise.all(sessions.map(async session => {
+          while (!stopped && next < shoot.originals.length) {
+            const i = next++, original = shoot.originals[i];
+            try {
+              const file = isRawFile(original) ? await processRawFile(original) : original;
+              const { metrics } = await session.analyze({ id: String(i), file, originalFile: original, baseFile: file,
+                cullingSource: isRawFile(original) ? 'embedded-jpeg-preview' : 'image' } as UploadedFile);
+              measured[i] = { row: await session.criteria(file), metrics, delivered: shoot.pairs.selected.has(i) };
+            } catch { /* unreadable file: skip it, the rest still teaches */ }
+            if (!stopped) setBusy(`${tr('cull_eye_archive_progress')} ${++done} / ${total}`);
+          }
+        }));
+        // A shoot counts only when it was measured to the end; the next run starts with it.
+        if (stopped) break;
+        const photos = measured.filter(m => !!m);
+        learnShoot(genre, { rows: photos.map(m => m.row), picked: photos.map(m => m.delivered) });
+        setProfile(addEvidence(genre, archivePrint(genre, shoot.originals, shoot.pairs.selected.size), shootEvidence(photos)));
+        learnedShoots++;
       }
-      const next = learnShoot(genre, { rows, picked });
-      if (next) { setProfile(next); notify(`${tr('cull_eye_learned')} (${picked.filter(Boolean).length} / ${rows.length})`, 'info'); }
-      else notify(tr('cull_eye_nothing_new'), 'info');
-    } finally { session.close(); setBusy(null); originals.current = []; }
+      if (learnedShoots || !stopped) notify(`${tr('cull_eye_learned')}: ${learnedShoots}`, 'info');
+    } catch { notify(tr('cull_worker_failed'), 'error');
+    } finally { sessions.forEach(s => s.close()); stopRef.current = null; setBusy(null); if (learnedShoots) onProfileReady(loadProfile()); }
   };
 
+  const images = (list: FileList | null) => [...(list ?? [])].filter(f => isRawFile(f) || f.type.startsWith('image/'));
   const directory = { webkitdirectory: '', directory: '' } as Record<string, string>;
   return <details className="rounded-2xl border border-border-subtle bg-elevated/40 p-3.5 space-y-3" data-testid="culling-eye">
     <summary className="cursor-pointer text-[11px] font-bold uppercase tracking-widest text-ink-300 select-none">{tr('cull_eye_title')}</summary>
@@ -108,15 +135,28 @@ const CullingEyePanel: React.FC<Props> = ({ files, cullingMap, genre, disabled, 
     <button disabled={disabled || !!busy} onClick={() => originalsRef.current?.click()}
       className="w-full py-2 rounded-xl bg-elevated border border-border-subtle text-xs font-bold disabled:opacity-40">{tr('cull_eye_learn_archive')}</button>
     <input ref={originalsRef} type="file" multiple hidden {...directory} onChange={e => {
-      originals.current = [...(e.target.files ?? [])]; e.target.value = '';
+      originals.current = images(e.target.files); e.target.value = '';
       if (originals.current.length) { notify(tr('cull_eye_pick_published'), 'info'); publishedRef.current?.click(); }
     }} />
     <input ref={publishedRef} type="file" multiple hidden {...directory} onChange={e => {
-      const published = [...(e.target.files ?? [])]; e.target.value = ''; void learnArchive(published);
+      const delivered = images(e.target.files); e.target.value = '';
+      const shoot = { originals: originals.current, delivered }; originals.current = [];
+      if (delivered.length) void learnShoots([shoot]);
     }} />
-    {busy && <p role="status" className="text-[11px] text-fm-blue">{busy}</p>}
+    <button disabled={disabled || !!busy} onClick={() => archiveRef.current?.click()} title={tr('cull_guard_layout')}
+      className="w-full py-2 rounded-xl bg-elevated border border-border-subtle text-xs font-bold disabled:opacity-40">{tr('cull_guard_archive')}</button>
+    <input ref={archiveRef} data-testid="culling-archive" type="file" multiple hidden {...directory} onChange={e => {
+      const all = [...(e.target.files ?? [])]; e.target.value = '';
+      if (!all.length) return;
+      const shoots = archiveShoots(all, isRawFile);
+      if (shoots.length) void learnShoots(shoots); else notify(tr('cull_guard_layout'), 'error');
+    }} />
+    {busy && <div className="flex items-center justify-between gap-2">
+      <p role="status" className="text-[11px] text-fm-blue">{busy}</p>
+      <button onClick={() => stopRef.current?.()} className="text-[11px] text-gray-400 underline hover:text-white">{tr('cull_stop')}</button>
+    </div>}
     <p className="text-[11px] text-gray-500 leading-relaxed">{tr('cull_eye_hint')}</p>
-    {learned && <button disabled={disabled || !!busy} onClick={() => setProfile(forgetProfile(genre))}
+    {(learned || profile.evidence[genre]) && <button disabled={disabled || !!busy} onClick={() => onProfileReady(forgetProfile(genre))}
       className="text-[11px] text-gray-500 underline hover:text-white">{tr('cull_eye_forget')}</button>}
   </details>;
 };
