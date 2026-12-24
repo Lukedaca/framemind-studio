@@ -85,6 +85,7 @@ node scripts/culling-regions-smoke.mjs
 node scripts/culling-focus-smoke.mjs
 ```
 
+`node scripts/culling-keep-share-smoke.mjs` uses the same server and checks the share of the set to keep.
 `node scripts/culling-safeguard-smoke.mjs` uses the same server and checks learning
 from an archive.
 

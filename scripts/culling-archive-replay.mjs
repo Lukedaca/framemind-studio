@@ -1,6 +1,6 @@
 // Replays the rejection rules over stored measurements (culling-archive-measure.mjs).
 // Prints aggregate counts only. Usage: node scripts/culling-archive-replay.mjs [--reasons]
-// SERIES=one also keeps a single frame per series.
+// KEEP=0.5 also thins every shoot to that share. "moment" = a delivered photo or a frame within 5 s of it stays.
 // TARGETS and MODES narrow the run, so targets can be replayed side by side.
 // A numeric mode (0.01) is the safeguard with that loss limit: every shoot is judged by
 // evidence from the other shoots only.
@@ -8,7 +8,7 @@ import { createServer } from 'vite';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-const one = process.env.SERIES === 'one';
+const keepShare = Number(process.env.KEEP ?? 1);
 const dir = join(process.cwd(), 'output', 'safeguard');
 const server = await createServer({ server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom', logLevel: 'error', optimizeDeps: { noDiscovery: true } });
 try {
@@ -25,13 +25,13 @@ try {
   // Duplicate proof needs the pixels; an unverified copy goes to review, never to rejection.
   const session = { group: async items => computeSimilarityGroups(items), verifyDuplicate: async () => false };
   for (const target of (process.env.TARGETS ?? 'full,print,web').split(',')) for (const mode of (process.env.MODES ?? 'auto,conservative,balanced,strict,0.005,0.01,0.02,0.03').split(',')) {
-    let rejected = 0, lost = 0, photos = 0, delivered = 0, worst = 0; const why = {}, levels = {};
+    let rejected = 0, lost = 0, covered = 0, photos = 0, delivered = 0, worst = 0; const why = {}, levels = {};
     const lossLimit = Number(mode) || undefined, level = lossLimit ? 'auto' : mode;
     for (const [index, rows] of shoots.entries()) {
       const guard = lossLimit && safeguard(evidence.filter((_, i) => i !== index).reduce(mergeEvidence, undefined), target, lossLimit);
       const files = rows.map(r => ({ id: String(r.i), file: { name: `img_${String(r.i).padStart(5, '0')}.jpg` } }));
       const map = new Map(rows.map(r => [String(r.i), { ...buildCullingResult(r.analysis, 'sport', 'standard', target, level === 'auto' ? 'balanced' : level) }]));
-      await applySimilarity(files, map, session, 'sport', target, level, undefined, guard?.blurLimit, one);
+      await applySimilarity(files, map, session, 'sport', target, level, undefined, guard?.blurLimit, keepShare);
       let here = 0; const picks = rows.filter(r => r.picked).length;
       const used = guard ? guard.blurLimit : map.values().next().value.strictness;
       levels[used] = (levels[used] ?? 0) + 1;
@@ -42,9 +42,11 @@ try {
         for (const k of v.reasons.filter(x => /blur|exposure|clipped|alternative|behind|extra/.test(x))) { why[k] ??= [0, 0]; why[k][0]++; why[k][1] += r.picked; }
       }
       worst = Math.max(worst, here / picks);
+      const at = r => r.analysis.exif?.captureTimeMs, stays = rows.filter(r => map.get(String(r.i)).decision !== 'reject');
+      covered += rows.filter(r => r.picked && stays.some(s => s === r || Math.abs(at(s) - at(r)) <= 5000)).length;
     }
     console.log(target.padEnd(6), mode.padEnd(12), `rejected ${rejected}/${photos} (${(100 * rejected / photos).toFixed(1)} %)`, `delivered rejected ${lost}/${delivered} (${(100 * lost / delivered).toFixed(1)} %)`,
-      'worst shoot', (100 * worst).toFixed(0) + ' %', level === 'auto' ? JSON.stringify(levels) : '');
+      `moment stays ${(100 * covered / delivered).toFixed(1)} %`, 'worst shoot', (100 * worst).toFixed(0) + ' %', level === 'auto' ? JSON.stringify(levels) : '');
     if (mode === 'auto' || process.argv.includes('--reasons')) for (const [k, [n, d]] of Object.entries(why)) console.log('     ', k.padEnd(34), 'rejected', n, 'of them delivered', d);
   }
 } finally { await server.close(); }

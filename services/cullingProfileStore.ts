@@ -18,11 +18,14 @@ export interface StoredProfile extends CullingProfile {
   measured: string[];
   /** Largest share of delivered photos the blur rule may reject. */
   lossLimit: number;
-  /** Keep one frame per series and suggest rejecting the rest. */
-  onePerSeries: boolean;
+  /** Share of a shoot to keep; 1 rejects only defects and copies. */
+  keepShare: number;
 }
 
-const fresh = (): StoredProfile => ({ ...emptyProfile(), learned: [], keepRate: {}, evidence: {}, measured: [], lossLimit: DEFAULT_LOSS_LIMIT, onePerSeries: false });
+export const KEEP_SHARES = [1, 0.7, 0.5, 0.4, 0.3, 0.2];
+export const DEFAULT_KEEP_SHARE = 0.5;
+
+const fresh = (): StoredProfile => ({ ...emptyProfile(), learned: [], keepRate: {}, evidence: {}, measured: [], lossLimit: DEFAULT_LOSS_LIMIT, keepShare: DEFAULT_KEEP_SHARE });
 
 export function loadProfile(): StoredProfile {
   if (typeof localStorage === 'undefined') return fresh();
@@ -34,7 +37,7 @@ export function loadProfile(): StoredProfile {
         evidence: Object.fromEntries(Object.entries(raw.evidence ?? {}).filter(([, e]) => validEvidence(e))),
         measured: Array.isArray(raw.measured) ? raw.measured : [],
         lossLimit: LOSS_LIMITS.includes(raw.lossLimit) ? raw.lossLimit : DEFAULT_LOSS_LIMIT,
-        onePerSeries: raw.onePerSeries === true };
+        keepShare: KEEP_SHARES.includes(raw.keepShare) ? raw.keepShare : DEFAULT_KEEP_SHARE };
     }
   } catch { /* unreadable profile: start again */ }
   return fresh();
@@ -78,8 +81,8 @@ export function addEvidence(genre: string, print: string, evidence: SafeguardEvi
   return profile;
 }
 
-export function setOnePerSeries(onePerSeries: boolean): StoredProfile {
-  const profile = { ...loadProfile(), onePerSeries };
+export function setKeepShare(keepShare: number): StoredProfile {
+  const profile = { ...loadProfile(), keepShare };
   save(profile);
   return profile;
 }

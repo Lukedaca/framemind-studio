@@ -69,6 +69,7 @@ function explain(result: CullingResult | undefined, target: CullingOutputTarget,
   if (!result || result.engineVersion !== CULLING_ENGINE_VERSION || result.analysisStatus !== 'done') return tr('cull_focus_unmeasured');
   const name = tr('cull_target_name_' + target);
   let sentence: string;
+  if (result.rejectionKind === 'series') return tr('cull_reason_series_extra') + '.';
   if (result.reasons.includes('cull_reason_optics_motion_blur')) {
     sentence = tr('cull_focus_s_motion').replace('{target}', name);
   } else if (result.reasons.includes('cull_reason_optics_subject_blur')) {

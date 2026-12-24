@@ -299,7 +299,7 @@ export interface CullingResult {
   relativeFocusSharpness?: number;
   referenceFocusSharpness?: number;
   rejectionKind?: 'technical' | 'redundant' | 'series';
-  /** The photographer keeps one frame per series and another one stays. */
+  /** Above the share the photographer wants to keep; a frame close to it stays. */
   seriesExtra?: boolean;
   /** Ve výběru podle osobního profilu fotografa: skóre a kritéria, která rozhodla. Nikdy nemění verdikt. */
   eyePick?: { score: number; why: string[] };
