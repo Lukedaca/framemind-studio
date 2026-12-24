@@ -7,7 +7,7 @@
 </div>
 
 FrameMind Studio is an open-source application run locally on your own computer.
-[Download FrameMind Studio 0.2.3 for Windows x64](https://github.com/Lukedaca/framemind-studio/releases/tag/v0.2.3) · [Release notes and SHA-256](docs/releases/0.2.3.md)
+[Download FrameMind Studio 0.2.4 for Windows x64](https://github.com/Lukedaca/framemind-studio/releases/tag/v0.2.4) · [Release notes and SHA-256](docs/releases/0.2.4.md)
 
 Director groups related shots. Press K to keep a frame, R to review it or X to reject it.
 **Edit selected** opens your manual picks. Import and culling use the embedded JPEG in RAW
@@ -18,7 +18,10 @@ Overview gives the full width to photo import or the current set. Drop photos di
 selection. **Check suggestions** prioritises uncertain frames and suggested rejects while
 skipping manual decisions.
 
-![Director in FrameMind Studio 0.2.3](demo-screenshots/studio-v023-20261218-director.webp)
+Retouching can remove things and add them. **Add** takes an object from this or another photo;
+draw a frame around it.
+
+![Director in FrameMind Studio 0.2.4](demo-screenshots/studio-v024-20261224-director.webp)
 The author and maintainer is [Lukáš Drštička (Lukedaca)](https://github.com/Lukedaca).
 
 **Everything runs on your computer:** Studio uses no machine-learning models, cloud
@@ -34,8 +37,8 @@ The desktop version uses **Tauri 2, Rust and Microsoft WebView2**. The React
 interface runs in a dedicated application window. The installed application
 does not require Vite, a terminal or an external browser.
 
-**A client release is not available yet.** The 0.2.3 package on
-[GitHub Releases](https://github.com/Lukedaca/framemind-studio/releases/tag/v0.2.3) is an unsigned
+**A client release is not available yet.** The 0.2.4 package on
+[GitHub Releases](https://github.com/Lukedaca/framemind-studio/releases/tag/v0.2.4) is an unsigned
 development preview. Do not distribute it to clients. Windows may show SmartScreen
 or block installation; disabling protection is not part of the installation instructions.
 
@@ -48,9 +51,9 @@ file origin and integrity; it does not guarantee immediate SmartScreen reputatio
 macOS and Linux packages have not been built or verified.
 
 Build, storage and verification details: [docs/desktop.md](docs/desktop.md).
-[What's new in 0.2.3](docs/releases/0.2.3.md) · [Previous preview 0.2.2](docs/releases/0.2.2.md)
+[What's new in 0.2.4 (Czech)](docs/releases/0.2.4.md) · [Previous preview 0.2.3](docs/releases/0.2.3.md)
 
-[Twelve screenshots](demo-screenshots/README.md) show the 0.2.3 interface in Chromium with public sample photographs.
+[Thirteen screenshots](demo-screenshots/README.md) show the 0.2.4 interface in Chromium with public sample photographs.
 Includes adaptive retouching, clone and heal brushes, full originals and manual subject selection.
 Documentation index: [docs/README.md](docs/README.md).
 
@@ -101,8 +104,8 @@ The installer is written to `src-tauri/target/release/bundle/nsis/`.
 |---|---|
 | Import | JPEG, PNG, WebP; supported RAW extensions use an embedded JPEG preview |
 | Culling | Director, photo-by-photo review, contact sheet, 1:1 detail, comparison of up to four frames, K / R / X |
-| Adjustments | RAW development, histogram, RGB curves, HSL, local light, clipping warnings, reference matching and secondary preview |
-| Retouching | Clone, heal, smart lasso and individual layers with adjustable opacity and removal |
+| Adjustments | One searchable panel, RAW development, histogram, RGB curves, HSL, local light, clipping warnings, reference matching and secondary preview |
+| Retouching | Clone, heal, smart lasso, adding an object from another photo and individual layers with adjustable opacity and removal |
 | Export | JPEG or PNG, optional JPEG variants, watermark and contact sheet. Windows batch export keeps existing files and verifies writes |
 | Projects and clients | Local CRM and a local preview of a project's selected photos in the application profile; nothing is published |
 | Interface | Czech and English; Windows desktop |
@@ -160,7 +163,8 @@ the embedded preview of any brand's RAW; it does not read brand focus metadata. 
 edge blur in pixels on a lattice of 128 × 128 px tiles across the frame (12 along the long
 side) for the chosen output (100% / A4 print / web). Object outlines show when focus landed
 behind the main subject: an outline carries the blur of the object in front. Such frames
-go to review, never to rejection.
+go to review; when nothing else in the frame is fully sharp, Studio suggests rejecting them.
+A main subject clearly softer than its surroundings is judged the same way.
 It adds batch-adaptive strictness (**Auto / Conservative / Balanced / Strict**), directional
 motion blur and back-focus rejection, optical series ranking, queue filters and EXIF strip in
 photo-by-photo review, 1:1 loupe centered on the subject (`Z`), blur map (`M`), series
@@ -232,6 +236,12 @@ accuracy across genres and cameras; see the 0.1.7 release notes for evidence and
 RAW analysis measures the embedded JPEG, not sensor data. Camera processing affects
 those measurements. Older automatic results require fresh analysis; manual choices take precedence.
 
+### Wrong rejection limit
+
+In **Auto**, Studio can learn from your older shoots how strictly it may reject soft photos
+without exceeding a chosen share of delivered photos (0.5–3%). Only counts are stored.
+[Method and measurements (Czech)](docs/culling.md#limit-chybných-vyřazení)
+
 ### Automatic selection
 
 The **Automatic selection** panel in culling selects a chosen number of photos. It does
@@ -264,6 +274,16 @@ large areas are computed downscaled and receive grain matched to their surroundi
 **Smart lasso** splits the photo into segments by colour and edges. A click merges the
 segments around it and offers **Part / Object / Whole**; another click adds, Alt + click
 subtracts. The lasso does not recognize objects; it follows colour and outline boundaries.
+The selection edge can be softened.
+
+**Add** takes an object from this or another photo in the set. Draw a frame around it and the
+outline is computed from colour, edges and sharpness. A stroke adds a part, Alt + stroke removes
+one. Move, scale or rotate the object; Studio matches light, colour, sharpness and grain to the
+new place and carries a shadow over when it finds one on even ground. In front of a crowd or a
+background of the same colour the outline usually needs a few corrections. Studio cannot create
+something that is on no photo.
+
+**Show edited areas** marks where retouching changed the photo and how much of it.
 
 Distant parts of a mask receive separate crops instead of sharing one downscaled
 region. Nearby parts with overlapping surroundings are merged; processing is
@@ -313,10 +333,10 @@ is a separate uninstall option.
 
 ## Limitations and verification
 
-- RAW development uses a 16-bit intermediate and an 8-bit sRGB working copy. In 0.2.3, developing again replaces retouching and pixel crops after confirmation. Source after 0.2.3 recomputes the strokes on the new development and asks first when the photo position cannot be verified.
+- RAW development uses a 16-bit intermediate and an 8-bit sRGB working copy. Developing again recomputes retouch strokes and moves the crop with the image; Studio asks first when the photo position cannot be verified.
   Files without a usable embedded JPEG may fail to import.
 - There are no user accounts, server storage or synchronization.
-- Version 0.2.3 passed type checking and 226 tests in 31 files. [Verification scope](docs/releases/0.2.3.md)
+- Version 0.2.4 passed type checking and 264 tests in 36 files. [Verification scope (Czech)](docs/releases/0.2.4.md)
 - Clean Windows installation and accuracy across genres and cameras remain unverified.
 - Model-free retouching has not been verified on every kind of scene; large complex areas may need manual finishing.
 

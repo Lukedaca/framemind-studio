@@ -7,7 +7,7 @@
 </div>
 
 FrameMind Studio je open-source aplikace pro lokální provoz na vlastním počítači.
-[Stáhnout FrameMind Studio 0.2.3 pro Windows x64](https://github.com/Lukedaca/framemind-studio/releases/tag/v0.2.3) · [Změny a SHA-256](docs/releases/0.2.3.md)
+[Stáhnout FrameMind Studio 0.2.4 pro Windows x64](https://github.com/Lukedaca/framemind-studio/releases/tag/v0.2.4) · [Změny a SHA-256](docs/releases/0.2.4.md)
 
 Director seskupí související záběry. Klávesou K fotku ponecháte, R ji vrátíte ke kontrole
 a X vyřadíte. **Upravit vybrané** otevře jen vaše ruční volby K. Import a culling používají
@@ -18,7 +18,10 @@ Přehled využívá celou šířku pro import nebo aktuální sadu. Fotky sem m�
 Po analýze otevřete **Prověřit návrhy**. Nejdřív projdete nejisté záběry, potom návrhy
 na vyřazení. Ruční volby zůstanou zachované.
 
-![Director ve FrameMind Studiu 0.2.3](demo-screenshots/studio-v023-20261218-director.webp)
+Retuš umí věci odstranit i přidat. Nástrojem **Přidat** vezmete objekt z téže nebo jiné fotky,
+stačí kolem něj nakreslit rámeček.
+
+![Director ve FrameMind Studiu 0.2.4](demo-screenshots/studio-v024-20261224-director.webp)
 Autorem a správcem je [Lukáš Drštička (Lukedaca)](https://github.com/Lukedaca).
 
 **Vše běží v počítači:** Studio nepoužívá modely strojového učení, cloudové služby
@@ -34,8 +37,8 @@ Desktopová verze používá **Tauri 2, Rust a Microsoft WebView2**. Rozhraní v
 je zabalené v samostatném okně aplikace. Instalovaná aplikace nepotřebuje spouštět
 Vite, terminál ani externí prohlížeč.
 
-**Klientské vydání zatím není dostupné.** Balíček 0.2.3 v
-[GitHub Releases](https://github.com/Lukedaca/framemind-studio/releases/tag/v0.2.3) je nepodepsaný
+**Klientské vydání zatím není dostupné.** Balíček 0.2.4 v
+[GitHub Releases](https://github.com/Lukedaca/framemind-studio/releases/tag/v0.2.4) je nepodepsaný
 vývojový náhled. Nedoporučujeme jej distribuovat klientům. Windows může zobrazit
 SmartScreen nebo instalaci zablokovat; vypínání ochrany není součástí instalačního postupu.
 
@@ -48,11 +51,11 @@ varování SmartScreen. [Oficiální vysvětlení Microsoftu](https://learn.micr
 Vydání pro macOS a Linux nebyla sestavena ani ověřena.
 
 Podrobnosti o sestavení, datech a ověření: [docs/desktop.md](docs/desktop.md).
-[Novinky ve verzi 0.2.3](docs/releases/0.2.3.md) · [Předchozí verze 0.2.2](docs/releases/0.2.2.md)
+[Novinky ve verzi 0.2.4](docs/releases/0.2.4.md) · [Předchozí verze 0.2.3](docs/releases/0.2.3.md)
 Navazuje na [0.1.7](docs/releases/0.1.7.md) (lokální automatika a výběr fotku po fotce), adaptivní retuš, klonovací a hojivý štětec, celé originály a označení hlavního motivu.
 Přehled dokumentace: [docs/README.md](docs/README.md).
 
-[Dvanáct snímků rozhraní](demo-screenshots/README.md) ukazuje verzi 0.2.3 v Chromiu na veřejných ukázkových fotkách.
+[Třináct snímků rozhraní](demo-screenshots/README.md) ukazuje verzi 0.2.4 v Chromiu na veřejných ukázkových fotkách.
 
 ## Vývoj a spuštění ze zdrojů
 
@@ -101,8 +104,8 @@ Instalátor vzniká v `src-tauri/target/release/bundle/nsis/`.
 |---|---|
 | Import | JPEG, PNG, WebP; podporované RAW přípony se zpracují přes vložený JPEG náhled |
 | Výběr | Director, fotka po fotce, kontaktní arch, detail 1:1, porovnání až čtyř záběrů a K / R / X |
-| Úpravy | Vyvolání RAW, histogram, RGB křivky, HSL, lokální světlo, zebra, sjednocení podle referenční fotky a náhled ve druhém okně |
-| Retuš | Klonování, hojivý štětec, chytré laso a jednotlivé vrstvy s možností změnit krytí nebo zásah odebrat |
+| Úpravy | Jeden panel s hledáním, vyvolání RAW, histogram, RGB křivky, HSL, lokální světlo, zebra, sjednocení podle referenční fotky a náhled ve druhém okně |
+| Retuš | Klonování, hojivý štětec, chytré laso, přidání objektu z jiné fotky a jednotlivé vrstvy s možností změnit krytí nebo zásah odebrat |
 | Export | JPEG či PNG, další JPEG varianty, vodoznak a kontaktní arch. Dávka ve Windows zachová existující soubory a ověří zápis |
 | Projekty a klienti | Lokální CRM a místní náhled vybraných fotek projektu v profilu aplikace; nic se nezveřejňuje |
 | Rozhraní | Čeština a angličtina; Windows desktop |
@@ -158,7 +161,7 @@ Rozmazání hran měří v pixelech na mřížce výřezů 128 × 128 px přes c
 (12 podél delší strany) pro zvolený výstup (100 % / tisk A4 / web).
 Z obrysů předmětů pozná, když ostření skončilo za hlavním objektem: obrys nese
 neostrost předmětu v popředí. Takový snímek jde ke kontrole; když ani jinde není plně ostrý,
-navrhne ho Studio vyřadit (ve zdrojovém kódu po verzi 0.2.3). Přidává automatickou přísnost (**Auto / Opatrný / Vyvážený / Přísný**),
+navrhne ho Studio vyřadit. Stejně posoudí hlavní objekt, který je výrazně měkčí než jeho okolí. Přidává automatickou přísnost (**Auto / Opatrný / Vyvážený / Přísný**),
 vyhodnocení směrového pohybového rozmazání, silného back-focusu i optické porovnání sérií,
 filtr fronty a EXIF proužek ve výběru fotku po fotce, 1:1 lupu na motiv (`Z`), mapu ostrosti (`M`),
 porovnání série (`C`) a čistý kontaktní arch celé sady.
@@ -236,7 +239,7 @@ ruční rozhodnutí mají přednost.
 
 V režimu **Auto** se Studio umí naučit z vašich starších zakázek, jak přísně smí
 vyřazovat neostré fotky, aby na nich nepřekročilo zvolený podíl vydaných fotek
-(0,5–3 %). Ukládá jen počty. Zatím nevydáno, je ve zdrojovém kódu po verzi 0.2.3.
+(0,5–3 %). Ukládá jen počty.
 [Postup a měření](docs/culling.md#limit-chybných-vyřazení)
 
 ### Automatický výběr
@@ -271,6 +274,15 @@ Volbou **Sladit barvu s okolím** lze vypnout konzervativní sjednocení barvy n
 **Chytré laso** rozdělí fotku na úseky podle barev a hran. Klik spojí úseky kolem
 místa kliknutí a nabídne rozsah **Část / Objekt / Celek**; další klik přidá, Alt + klik ubere.
 Laso nerozpoznává objekty, drží se barevných a obrysových hranic.
+Okraj výběru lze změkčit.
+
+**Přidat** vezme objekt z téže nebo jiné fotky v sadě. Nakreslíte kolem něj rámeček a obrys
+najde výpočet podle barvy, hran a ostrosti. Tahem část přidáte, tahem s Alt uberete.
+Objekt posunete, zvětšíte nebo otočíte; Studio srovná světlo, barvu, ostrost a zrno s okolím
+a přenese stín, pokud ho na jednolité zemi najde. Před davem nebo na pozadí stejné barvy
+obrys obvykle potřebuje pár oprav. Věc, která na žádné fotce není, Studio vytvořit neumí.
+
+**Ukázat upravená místa** označí, kam retuš sáhla a jakou část fotky změnila.
 
 Vzdálené části masky dostanou vlastní výřezy místo společného zmenšení celé oblasti.
 Blízké části s překrývajícím se okolím se slučují; počet zpracovávaných oblastí je
@@ -321,10 +333,10 @@ Při odinstalaci je odstranění dat samostatná volba.
 
 ## Omezení a ověření
 
-- Vyvolání RAW používá 16bitový mezivýsledek a 8bitovou pracovní kopii sRGB. Ve verzi 0.2.3 opakované vyvolání po potvrzení nahradí retuš a pixelový ořez. Zdrojový kód po 0.2.3 tahy na novém vyvolání přepočítá; když polohu snímku nejde ověřit, nejdřív se zeptá.
+- Vyvolání RAW používá 16bitový mezivýsledek a 8bitovou pracovní kopii sRGB. Opakované vyvolání tahy retuše přepočítá a ořez posune s obrazem; když polohu snímku nejde ověřit, Studio se nejdřív zeptá.
   Soubor bez použitelného vloženého JPEG nemusí jít importovat.
 - Nejsou zde uživatelské účty, serverové úložiště ani synchronizace.
-- Verze 0.2.3 prošla kontrolou typů a 226 testy ve 31 souborech. [Rozsah ověření](docs/releases/0.2.3.md)
+- Verze 0.2.4 prošla kontrolou typů a 264 testy ve 36 souborech. [Rozsah ověření](docs/releases/0.2.4.md)
 - Instalaci na čistých Windows ani přesnost napříč žánry a fotoaparáty jsme neověřili.
 - Retuš bez modelu není ověřená na všech typech scén; velké složité oblasti mohou vyžadovat ruční dokončení.
 

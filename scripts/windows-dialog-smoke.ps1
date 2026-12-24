@@ -91,6 +91,8 @@ while ($dialog -eq [IntPtr]::Zero -and [DateTime]::UtcNow -lt $deadline) {
     if ($dialog -eq [IntPtr]::Zero) { Start-Sleep -Milliseconds 100 }
 }
 if ($dialog -eq [IntPtr]::Zero) { throw ('FrameMind Studio dialog did not appear. ' + [StudioDialogSmoke]::DescribeWindows($AppProcessId)) }
+# Windows shows the dialog before it is ready; cancelling it within a few milliseconds crashes the app.
+Start-Sleep -Milliseconds 300
 if ($Action -eq 'inspect') {
     Write-Output ([StudioDialogSmoke]::DescribeChildren($dialog))
     exit
