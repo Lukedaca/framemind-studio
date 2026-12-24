@@ -238,6 +238,8 @@ export interface CullingResult {
   intent?: CullingIntent;
   target?: CullingOutputTarget;
   strictness?: CullingStrictnessLevel;
+  /** Blur limit learned from the photographer's own shoots; overrides the strictness level. */
+  blurLimit?: number;
   opticalSeriesBlur?: number;
   referenceOpticalBlur?: number;
   opticalSeriesRatio?: number;

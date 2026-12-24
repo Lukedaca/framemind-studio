@@ -108,7 +108,7 @@ describe('local culling strictness and real-world blur rejection', () => {
     expect(intentionalMotion.reasons).not.toContain('cull_reason_optics_motion_blur');
   });
 
-  it('does not let a single stray sharp tile or moderate blurry texture block frame-blurred rejection in balanced/strict', () => {
+  it('rejects a frame blurred everywhere, but never one with a sharp place in it', () => {
     const blurryHighContrast = {
       ...baseScene(),
       sharpnessScore: 0.64,
@@ -116,10 +116,28 @@ describe('local culling strictness and real-world blur rejection', () => {
       optics: makeOptics(2.3, 2.5, { straySharpTile: true }),
     };
 
-    expect(evaluate(blurryHighContrast, 'conservative').decision).toBe('review');
-    const balanced = evaluate(blurryHighContrast, 'balanced');
+    // A sharp player in front of a soft background measures like this.
+    for (const level of ['conservative', 'balanced', 'strict'] as const)
+      expect(evaluate(blurryHighContrast, level).reasons).not.toContain('cull_reason_optics_blur');
+    const balanced = evaluate({ ...blurryHighContrast, optics: makeOptics(2.3, 2.5) }, 'balanced');
     expect(balanced.decision).toBe('reject');
     expect(balanced.reasons).toContain('cull_reason_optics_blur');
+  });
+
+  it('does not mistake an unevenly defocused background for motion', () => {
+    const tiles = Array.from({ length: 30 }, (_, i): MeasuredTile => ({ x: 64 + (i % 10) * 512, y: 64 + Math.floor(i / 10) * 1200,
+      blur: i ? 1.9 : 0.6, subject: 0, edges: 200, level: 1, noise: 1, bins: [0.9, 1.6, 3.4, 1.8] }));
+    const result = evaluate({ ...baseScene(), optics: summarizeOptics(tiles, 5616, 3744, 128, 96) }, 'strict');
+    expect(result.decision).not.toBe('reject');
+    expect(result.risks).not.toContain('cull_risk_optics_motion');
+  });
+
+  it('lets the limit learned from the archive override the strictness level', () => {
+    const soft = evaluate({ ...baseScene(), optics: makeOptics(1.25, 1.25) }, 'balanced');
+    expect(soft.reasons).toContain('cull_reason_optics_blur');
+    const spared = rescoreCullingResult(soft, 'sport', 'full', 'balanced', 1.4);
+    expect(spared.reasons).not.toContain('cull_reason_optics_blur');
+    expect(rescoreCullingResult(spared, 'sport', 'full', 'balanced').reasons).toContain('cull_reason_optics_blur');
   });
 
   it('separates conservative, balanced and strict thresholds on subject back-focus', () => {
@@ -152,7 +170,7 @@ describe('local culling strictness and real-world blur rejection', () => {
 
   it('ranks burst series by optical subject sharpness and rejects optically softer alternatives', () => {
     const sharpMetrics: CullingMetrics = { ...baseScene(), optics: makeOptics(0.65, 1.8) };
-    const softMetrics: CullingMetrics = { ...baseScene(6), optics: makeOptics(1.75, 1.8) };
+    const softMetrics: CullingMetrics = { ...baseScene(6), optics: makeOptics(1.75, 1.1) };
 
     const sharpResult = evaluate(sharpMetrics, 'balanced');
     const softResult = evaluate(softMetrics, 'balanced');
@@ -224,13 +242,13 @@ describe('local culling strictness and real-world blur rejection', () => {
 });
 
 describe('automatic batch-adaptive strictness recommendation', () => {
-  it('chooses strict for a sharp, low-noise multi-frame shoot without creating false rejects', () => {
+  it('stays balanced for a sharp, low-noise shoot: strict is only the photographer\'s choice', () => {
     const batch = Array.from({ length: 18 }, (_, i) =>
       evaluate({ ...baseScene(), optics: makeOptics(i < 14 ? 0.5 : 1.7, 1.5, { noise: 1.4 }) }, 'balanced')
     );
     const recommendation = recommendCullingStrictness(batch, 'full');
-    expect(recommendation.level).toBe('strict');
-    expect(recommendation.reason).toBe('cull_strict_auto_strict');
+    expect(recommendation.level).toBe('balanced');
+    expect(recommendation.reason).toBe('cull_strict_auto_balanced');
 
     const rescored = batch.map(r => rescoreCullingResult(r, 'sport', 'full', recommendation.level));
     // All 14 sharp photos remain keep; the 4 soft ones are cleanly rejected.

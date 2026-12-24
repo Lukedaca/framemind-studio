@@ -55,8 +55,8 @@ try {
   const cards = page.locator('.fm-grid-photos > div');
   assert.equal(await cards.count(), 3);
   const text = await cards.allTextContents();
-  assert.ok(text.some(value => value.includes('Automaticky nalezené objekty obsahují měřitelný detail')));
-  assert.ok(text.some(value => value.includes('Silné rozmazání v automaticky nalezených oblastech objektů')));
+  assert.ok(text.some(value => value.includes('Hrany objektu jsou ostré pro zvolený výstup')));
+  assert.ok(text.some(value => value.includes('Rozmazaný celý snímek: žádná změřená oblast není ostrá')));
   assert.ok(text.some(value => value.includes('Ověřená totožná kopie')));
   assert.ok(!text.some(value => value.includes('není dostupná')));
   const apply = page.getByRole('button', { name: 'Použít výběr a otevřít editor', exact: true });

@@ -378,17 +378,19 @@ export interface OpticalMotionSummary {
   maxBlur: number;
   minBlur: number;
   ratio: number;
-  source: 'subject' | 'frame';
 }
 
 /**
  * Directional blur anisotropy from the 4 orientation bins (0°, 45°, 90°, 135°).
  * Linear motion blur leaves edges parallel to the motion sharp while smearing
  * perpendicular edges; a single scalar percentile across all orientations hides it.
+ * Only a known subject can be judged. A defocused background smears edges just as
+ * unevenly: on 26 shoots the whole-frame version rejected delivered photos exactly
+ * as often as undelivered ones.
  */
 export function opticalMotionBlur(optics: CullingOptics | undefined, target: CullingOutputTarget = 'full'): OpticalMotionSummary | undefined {
   if (!optics || !validOptics(optics)) return undefined;
-  const bins = optics.subjectDirection ?? (optics.subjectTiles === 0 ? optics.backgroundDirection : undefined);
+  const bins = optics.subjectDirection;
   if (!bins || bins.length !== 4) return undefined;
   const scale = outputScale(target, optics.sourceWidth, optics.sourceHeight);
   const maxBlur = Math.max(...bins) * scale;
@@ -397,7 +399,6 @@ export function opticalMotionBlur(optics: CullingOptics | undefined, target: Cul
     maxBlur,
     minBlur,
     ratio: maxBlur / Math.max(0.35, minBlur),
-    source: optics.subjectDirection ? 'subject' : 'frame',
   };
 }
 

@@ -34,3 +34,6 @@ dist-desktop
 
 # Prepared download packages and release checksums
 /output/releases/
+
+# Archive measurements of private shoots (scripts/culling-archive-measure.mjs)
+/output/safeguard/

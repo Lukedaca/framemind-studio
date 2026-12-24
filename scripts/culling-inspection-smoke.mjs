@@ -46,7 +46,7 @@ try {
   await page.getByRole('button', { name: 'Spustit znovu', exact: true }).waitFor();
   await page.getByRole('checkbox', { name: 'Sbalit série (jeden reprezentant)' }).uncheck();
   assert.equal(await page.locator('.fm-grid-photos > div').count(), 5);
-  assert.equal(await page.locator('.fm-grid-photos > div > button > img').first().evaluate(el => getComputedStyle(el).objectFit), 'contain');
+  assert.equal(await page.locator('.fm-grid-photos > div img').first().evaluate(el => getComputedStyle(el).objectFit), 'contain');
   for (let i = 1; i <= 4; i++) await page.getByRole('button', { name: `Vybrat k porovnání FOCUS_000${i}.jpeg`, exact: true }).click();
   assert.equal(await page.getByRole('button', { name: 'Vybrat k porovnání FOCUS_0005.jpeg', exact: true }).isDisabled(), true);
   await page.getByRole('button', { name: 'Porovnat výběr (4/4)', exact: true }).click();

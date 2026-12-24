@@ -231,6 +231,13 @@ Z RAW se měří vložený JPEG, nikoli RAW senzorová data. Jeho zpracování v
 ovlivňuje měření. Starší automatické výsledky vyžadují novou analýzu;
 ruční rozhodnutí mají přednost.
 
+### Limit chybných vyřazení
+
+V režimu **Auto** se Studio umí naučit z vašich starších zakázek, jak přísně smí
+vyřazovat neostré fotky, aby na nich nepřekročilo zvolený podíl vydaných fotek
+(0,5–3 %). Ukládá jen počty. Zatím nevydáno, je ve zdrojovém kódu po verzi 0.2.3.
+[Postup a měření](docs/culling.md#limit-chybných-vyřazení)
+
 ### Automatický výběr
 
 Panel **Automatický výběr** v cullingu vybere zadaný počet fotek. Nerozhoduje podle

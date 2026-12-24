@@ -44,8 +44,9 @@ Zpět obnoví předchozí sadu. Hvězdičky jsou samostatné návrhy.
    celé sady otevře shrnutí a **Projít znovu** zachová ruční volby.
 3. **Odevzdám jako** v hlavičce nastavuje 100 %, tisk A4 nebo web a **Přísnost**
    (**Auto / Opatrný / Vyvážený / Přísný**) řídí prahy vyřazování — obojí okamžitě přepočítá
-   návrhy bez nového měření. Režim **Auto** sám zvolí přísnost podle skutečné ostrosti, šumu a sérií
-   dané sady (bez umělé kvóty vyřazených). **Kde je ostro** ukáže mapu, pokud je optické měření dostupné.
+   návrhy bez nového měření. Režim **Auto** zvolí podle ostrosti a šumu sady **Opatrný** nebo **Vyvážený**
+   (bez umělé kvóty vyřazených), **Přísný** volí jen fotograf. Po naučení z archivu se řídí
+   [limitem chybných vyřazení](#limit-chybných-vyřazení). **Kde je ostro** ukáže mapu, pokud je optické měření dostupné.
    **Detail 1:1** otevře celý originál rovnou na 100 %.
 4. Přepínač **Celá sada** otevře kontaktní arch (čisté fotografie s patičkou metadat pod obrazem),
    profil, záměr a sbalitelné technické detaily. Rozbalená série se otevírá nahoře v zorném poli.
@@ -138,8 +139,9 @@ záběr (12 podél delší strany) v původním rozlišení. Z profilu hran se �
 rozmazání v pixelech, nezávisle na kontrastu a množství textury. Jde o odhad
 z pixelů, nikoli rozpoznání žánru nebo skutečného hlavního motivu.
 
-Vyřazení kvůli rozmazání potřebuje rozmazání ve všech měřených místech; jediné
-dostatečně ostré místo ho zablokuje a měkký objekt vedle ostré plochy jde ke kontrole.
+O vyřazení kvůli neostrosti rozhoduje jediné číslo: rozmazání nejostřejšího změřeného
+místa. Hranice ve 100 % je 1,3 px (Opatrný), 1,2 px (Vyvážený) a 1,1 px (Přísný).
+Jediné ostré místo vyřazení zablokuje. Kde chybí měřitelné hrany, platí dál pravidla z textury.
 Ručně označené oblasti mají přednost. Ověřené totožné kopie lze také automaticky vyřadit.
 
 **Ostření za objektem.** Obrys předmětu nese neostrost toho, co stojí vpředu. Když je
@@ -156,6 +158,39 @@ Automatika může minout malou ostrou tvář. Nerozpoznává oči, výraz, rozho
 okamžik ani autorský záměr. Na archivu zakázek navrhla vyřazení i u několika vydaných
 fotek, hlavně z eventů v cíli 100 %; X je proto návrh, ne smazání. Pro záměrný pohyb,
 uměleckou volnost a skládání použijte odpovídající záměr.
+
+## Limit chybných vyřazení
+
+V režimu **Auto** lze nastavit, kolik vydaných fotek smí pravidlo neostrosti nejvýš
+vyřadit: 0,5 / 1 / 2 / 3 %. Výchozí je 1 %. Studio k tomu potřebuje starší zakázky:
+
+- **Naučit z celého archivu…** v panelu **Automatický výběr** projde vybranou složku.
+  Každá zakázka v ní potřebuje složku `RAW` a vedle ní složku s vydanými fotkami.
+  Fotky se jen čtou. Měření lze zastavit; dokončené zakázky zůstanou započítané
+  a příště se neměří znovu.
+- Uložené jsou jen počty fotek nad jednotlivými hranicemi rozmazání, pro každý žánr zvlášť.
+  Žádné fotky ani názvy.
+- Studio vybere nejnižší hranici rozmazání, která by na těchto zakázkách limit dodržela.
+  Pod volbou ukáže, kolik fotek by se vyřadilo a kolik z nich bylo vydaných.
+- Limit 1 % potřebuje aspoň 100 vydaných fotek, limit 0,5 % aspoň 200. Do té doby platí obecné nastavení.
+
+Limit se týká jen neostrosti. Je to výsledek na starších zakázkách, ne záruka pro novou sadu.
+
+Ověření na 26 zakázkách jednoho fotografa (5 515 fotek, 767 vydaných, výstup 100 %).
+Každá zakázka se hodnotila limitem naučeným z ostatních 25:
+
+| Nastavení | Vyřazeno | Z toho vydaných |
+|---|---|---|
+| Auto ve verzi 0.2.3 | 1 222 (22,2 %) | 164 (21,4 %) |
+| Auto bez archivu | 79 (1,4 %) | 6 (0,8 %) |
+| Limit 1 % | 87 (1,6 %) | 8 (1,0 %) |
+
+V nejhorší zakázce limit 1 % vyřadil 13 % vydaných fotek; u malých zakázek je to jedna
+fotka. Čísla nezahrnují duplicity a neplatí pro jiné fotografy ani žánry.
+
+Přepočet: `node scripts/culling-archive-measure.mjs <archiv>` jednou změří archiv
+a uloží jen čísla do ignorované složky `output/safeguard`,
+`node scripts/culling-archive-replay.mjs` nad nimi přepočítá pravidla.
 
 ## Automatický výběr
 
@@ -215,6 +250,14 @@ moment nebo omezení délky galerie. Ruční K/R/X mají přednost před automat
 U RAW se měří a prohlíží **vložený JPEG náhled**, nikoli senzorová data.
 Kontrola detailu používá obrazový zdroj z importu, nikoli pozdější úpravy nebo retuš.
 Celé Studio běží bez modelů a bez připojení k internetu. [Připojení a data](../README.md#připojení-a-data).
+
+## Změny — 24. prosince 2026: neostrost jen podle nejostřejšího místa
+
+- Pravidlo směrového rozmazání platí jen pro známý objekt. Ten Studio bez modelu neurčuje,
+  proto dnes kvůli pohybu nic nevyřadí. Předtím měřilo i rozostřené pozadí a na archivu
+  vyřazovalo vydané fotky stejně často jako ostatní.
+- Auto už samo nevolí Přísný.
+- Limit chybných vyřazení naučený z vlastních zakázek.
 
 ## Změny — 5. prosince 2026: bez modelu, ostření za objektem a automatický výběr
 
