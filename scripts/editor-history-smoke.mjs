@@ -175,9 +175,9 @@ try {
     };
   });
   await page.getByRole('slider').first().fill('40');
-  await page.getByText('Uložení selhalo — práce zatím zůstává v této relaci.', { exact: false }).waitFor();
+  await page.getByText('Uložení selhalo — práce zatím zůstává v této relaci.', { exact: false }).first().waitFor();
   await page.evaluate(() => { IDBObjectStore.prototype.put = window.__normalPut; });
-  await page.getByRole('button', { name: 'Zkusit znovu', exact: true }).click();
+  await page.getByRole('button', { name: 'Zkusit znovu', exact: true }).first().click();
   await saved(page);
   assert.equal(await value(page), '40');
   report.saveFailureVisibleAndRetryable = true;
