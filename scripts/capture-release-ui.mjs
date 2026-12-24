@@ -93,6 +93,8 @@ try {
   // The Add tool with the boutonniere of the public wedding sample framed (1024 x 1024).
   await page.getByRole('radio', { name: 'Přidat', exact: true }).click();
   await page.locator('.insert-sources').getByRole('radio', { name: /^UKAZKA_WEDDING/ }).click();
+  // The stage still reads "frame" for the previous photo until loading of the new one starts.
+  await page.waitForTimeout(500);
   await page.locator('[data-testid=object-picker][data-stage=frame]').waitFor();
   const box = await page.getByTestId('object-picker').boundingBox();
   const scale = Math.min(box.width, box.height) / 1024 * 0.96;
@@ -114,6 +116,13 @@ try {
   assert.deepEqual(errors, []);
   await writeFile(new URL('report.json', output), JSON.stringify({ version, prefix, screenshots, isolatedProfile: true, publicDemoImages: true, mainSloganWithoutFullStops: true, pageErrors: errors }, null, 2));
   console.log(`${screenshots} screens captured. Heading and page-error checks passed.`);
+} catch (error) {
+  const page = browser?.contexts()[0]?.pages()[0];
+  if (page) console.error(JSON.stringify(await page.evaluate(() => ({
+    picker: document.querySelector('[data-testid=object-picker]')?.getAttribute('data-stage'),
+    text: document.body.innerText.slice(0, 1200),
+  }))));
+  throw error;
 } finally {
   await browser?.close();
   server.kill();

@@ -68,6 +68,8 @@ try {
 
   await page.getByRole('radio', { name: 'Přidat', exact: true }).click();
   await page.locator('.insert-sources').getByRole('radio', { name: 'A.png' }).click();
+  // The stage still reads "frame" for the previous photo until loading of the new one starts.
+  await page.waitForTimeout(500);
   await page.locator('[data-testid=object-picker][data-stage=frame]').waitFor();
   const picker = page.getByTestId('object-picker');
   await drag(await screen(picker, 490, 240), await screen(picker, 670, 560));
