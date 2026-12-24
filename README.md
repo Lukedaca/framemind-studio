@@ -313,7 +313,7 @@ Při odinstalaci je odstranění dat samostatná volba.
 
 ## Omezení a ověření
 
-- Vyvolání RAW používá 16bitový mezivýsledek a 8bitovou pracovní kopii sRGB. Opakované vyvolání po potvrzení nahradí retuš a pixelový ořez.
+- Vyvolání RAW používá 16bitový mezivýsledek a 8bitovou pracovní kopii sRGB. Ve verzi 0.2.3 opakované vyvolání po potvrzení nahradí retuš a pixelový ořez. Zdrojový kód po 0.2.3 tahy na novém vyvolání přepočítá; když polohu snímku nejde ověřit, nejdřív se zeptá.
   Soubor bez použitelného vloženého JPEG nemusí jít importovat.
 - Nejsou zde uživatelské účty, serverové úložiště ani synchronizace.
 - Verze 0.2.3 prošla kontrolou typů a 226 testy ve 31 souborech. [Rozsah ověření](docs/releases/0.2.3.md)

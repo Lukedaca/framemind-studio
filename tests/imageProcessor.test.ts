@@ -1,6 +1,21 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
-import { isJpegFile, normalizeImageFile } from '../utils/imageProcessor';
+import { hasTransparency, isJpegFile, normalizeImageFile } from '../utils/imageProcessor';
+
+describe('transparency detection', () => {
+  const context = (width: number, height: number, clear?: number) => ({
+    getImageData: (_x: number, y: number, w: number, h: number) => {
+      const data = new Uint8ClampedArray(w * h * 4).fill(255);
+      if (clear !== undefined && clear >= y * width && clear < (y + h) * width) data[(clear - y * width) * 4 + 3] = 254;
+      return { data } as ImageData;
+    },
+  });
+  it('finds a single translucent pixel in any strip and accepts opaque images', () => {
+    expect(hasTransparency(context(8, 600), 8, 600)).toBe(false);
+    expect(hasTransparency(context(8, 600, 0), 8, 600)).toBe(true);
+    expect(hasTransparency(context(8, 600, 8 * 600 - 1), 8, 600)).toBe(true);
+  });
+});
 
 describe('JPEG import normalization', () => {
   it('recognizes JPEG from MIME type or file extension', () => {

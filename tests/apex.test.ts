@@ -57,6 +57,15 @@ describe('selection and delivery',()=>{
     grade(d,2,1,{},true);
     expect(d[1]).toBe(60); expect(d[3]).toBe(200);
   });
+  it('keeps darkened saturated colours when HSL leaves the 0-255 range',()=>{
+    const shade=(rgb:number[],band:number,extra={})=>{
+      const d=new Uint8ClampedArray([...rgb,255]); grade(d,1,1,{band,light:-50,...extra}); return [...d];
+    };
+    expect(shade([0,0,200],4)).toEqual([0,0,170,255]);
+    expect(shade([32,0,0],0)).toEqual([2,0,0,255]);
+    // A lifted black point still reaches these pixels.
+    expect(shade([0,0,200],4,{black:50})[0]).toBeGreaterThan(0);
+  });
   it('keeps individual crops on the original and commits darkroom changes',()=>{
     const original={...INITIAL_EDITS,cropRect:{x:1,y:2,width:50,height:50}};
     const file={id:'a',edits:original} as UploadedFile;

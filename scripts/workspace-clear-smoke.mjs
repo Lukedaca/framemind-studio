@@ -103,7 +103,7 @@ try {
       else read.call(this, file);
     };
     const create = URL.createObjectURL, revoke = URL.revokeObjectURL;
-    URL.createObjectURL = file => { const url = create.call(URL, file); if (file.name === 'LATE.jpeg') window.__lateUrl = url; return url; };
+    URL.createObjectURL = file => { const url = create.call(URL, file); if (file.name.startsWith('LATE.')) window.__lateUrl = url; return url; };
     URL.revokeObjectURL = url => { if (url === window.__lateUrl) window.__lateDiscarded = true; return revoke.call(URL, url); };
     window.__restoreImportHooks = () => { FileReader.prototype.readAsDataURL = read; URL.createObjectURL = create; URL.revokeObjectURL = revoke; };
     return canvas.toDataURL('image/png').split(',')[1];

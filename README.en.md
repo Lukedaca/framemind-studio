@@ -313,7 +313,7 @@ is a separate uninstall option.
 
 ## Limitations and verification
 
-- RAW development uses a 16-bit intermediate and an 8-bit sRGB working copy. Developing again replaces retouching and pixel crops after confirmation.
+- RAW development uses a 16-bit intermediate and an 8-bit sRGB working copy. In 0.2.3, developing again replaces retouching and pixel crops after confirmation. Source after 0.2.3 recomputes the strokes on the new development and asks first when the photo position cannot be verified.
   Files without a usable embedded JPEG may fail to import.
 - There are no user accounts, server storage or synchronization.
 - Version 0.2.3 passed type checking and 226 tests in 31 files. [Verification scope](docs/releases/0.2.3.md)

@@ -28,8 +28,18 @@ export const base64ToFile = async (base64: string, filename: string, mimeType: s
   return new File([blob], filename, { type: mimeType });
 };
 
+/** Reads alpha in strips, so a large opaque photo never needs a second full-size buffer. */
+export const hasTransparency = (ctx: Pick<CanvasRenderingContext2D, 'getImageData'>, width: number, height: number): boolean => {
+    for (let y = 0; y < height; y += 256) {
+        const { data } = ctx.getImageData(0, y, width, Math.min(256, height - y));
+        for (let i = 3; i < data.length; i += 4) if (data[i] < 255) return true;
+    }
+    return false;
+};
+
 /**
  * Normalizes an image file: ensures it's a JPEG and resizes it only if absolutely necessary.
+ * Images with transparent pixels stay lossless PNG, because JPEG has no alpha channel.
  * Falls back to original file if processing fails.
  */
 export const isJpegFile = (file: File): boolean =>
@@ -59,12 +69,13 @@ export const normalizeImageFile = (
             img.onload = () => {
                 try {
                     let { width, height } = img;
+                    const resized = width > maxSize || height > maxSize;
                     const canvas = document.createElement('canvas');
                     const ctx = canvas.getContext('2d');
 
                     if (!ctx) return safeResolve();
 
-                    if (width > maxSize || height > maxSize) {
+                    if (resized) {
                          if (width > height) {
                             height = Math.round((height * maxSize) / width);
                             width = maxSize;
@@ -80,12 +91,16 @@ export const normalizeImageFile = (
                     ctx.imageSmoothingQuality = 'high';
                     ctx.drawImage(img, 0, 0, width, height);
 
+                    const transparent = hasTransparency(ctx, width, height);
+                    if (transparent && !resized && file.type === 'image/png') return resolve(file);
+                    const type = transparent ? 'image/png' : 'image/jpeg';
+
                     canvas.toBlob(
                         (blob) => {
                             if (blob) {
-                                const newFileName = file.name.replace(/\.[^/.]+$/, '.jpeg');
+                                const newFileName = file.name.replace(/\.[^/.]+$/, transparent ? '.png' : '.jpeg');
                                 const normalizedFile = new File([blob], newFileName, {
-                                    type: 'image/jpeg',
+                                    type,
                                     lastModified: Date.now(),
                                 });
                                 resolve(normalizedFile);
@@ -93,7 +108,7 @@ export const normalizeImageFile = (
                                 safeResolve();
                             }
                         },
-                        'image/jpeg',
+                        type,
                         quality
                     );
                 } catch (e) {
@@ -197,6 +212,13 @@ export const applyEditsAndExport = (
       try {
         const canvas = renderEdits({ image: img, width: img.naturalWidth, height: img.naturalHeight }, edits, options, () => document.createElement('canvas'));
         const mimeType = options.format === 'jpeg' ? 'image/jpeg' : 'image/png';
+        if (options.format === 'jpeg') {
+          // JPEG has no alpha: put white under transparent pixels, the encoder would use black.
+          const ctx = canvas.getContext('2d')!;
+          ctx.globalCompositeOperation = 'destination-over';
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+        }
         const quality = options.format === 'jpeg' ? Math.max(0.1, Math.min(1, options.quality / 100)) : undefined;
         canvas.toBlob(blob => {
           if (blob) resolve(blob);

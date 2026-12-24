@@ -13,6 +13,18 @@ export interface Rect {
 
 export type InpaintContext = 'auto' | 'detail' | 'wide';
 
+/** Delší strana masky retuše v px. */
+export const MAX_MASK_SIDE = 2048;
+
+/** Náhoda se semínkem: uložený tah musí při přepočtu dát stejný výsledek. */
+export const mulberry32 = (seed: number) => () => {
+  seed |= 0;
+  seed = (seed + 0x6d2b79f5) | 0;
+  let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+};
+
 /** Okraj kolem díry, odkud se bere materiál — násobek delší strany díry. */
 export const CONTEXT_MARGIN: Record<InpaintContext, number> = { detail: 0.6, auto: 1.1, wide: 2 };
 /** Nejmenší okraj v px, aby i drobná skvrna měla z čeho brát. */
