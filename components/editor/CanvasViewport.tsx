@@ -6,8 +6,17 @@ import React, { useRef, useEffect, useCallback, useState, forwardRef, useImperat
 // paměť; do plného rozlišení ji převádí až services/localInpaint.ts.
 
 import type { SampleStroke } from '../../services/sampleRetouch';
+import type { ObjectPlacement, ObjectSprite } from '../../types';
 import { MAX_MASK_SIDE } from '../../utils/inpaintMath';
-export type RetouchTool = 'none' | 'brush' | 'lasso' | 'clone' | 'heal';
+export type RetouchTool = 'none' | 'brush' | 'lasso' | 'clone' | 'heal' | 'insert';
+
+/** Objekt, který uživatel právě umisťuje; do fotky se zapíše až po potvrzení. */
+export interface FloatingObject {
+  sprite: ObjectSprite;
+  place: ObjectPlacement;
+  /** Poslední vykreslení a místo, pro které vzniklo. Při tažení se jen posouvá. */
+  preview: { layer: HTMLCanvasElement; x: number; y: number; place: ObjectPlacement } | null;
+}
 
 export interface CanvasViewportHandle {
   fitToScreen: () => void;
@@ -48,6 +57,8 @@ interface CanvasViewportProps {
   processing?: boolean;
   /** Barevně vyznačená místa, do kterých retuš zasáhla (přes celou fotku). */
   overlay?: HTMLCanvasElement | null;
+  floating?: FloatingObject | null;
+  onPlace?: (place: ObjectPlacement) => void;
   className?: string;
 }
 
@@ -55,9 +66,21 @@ const MIN_ZOOM = 0.05;
 const MAX_ZOOM = 8;
 const ZOOM_STEP = 0.12;
 const MASK_COLOR = 'rgb(214, 92, 255)';
+const HANDLE = 6;
+
+/** Rohy objektu a úchyt otáčení v souřadnicích fotky. `gap` = odstup úchytu. */
+const handlesOf = ({ sprite, place }: FloatingObject, gap: number) => {
+  const { box } = sprite, cos = Math.cos(place.rotation), sin = Math.sin(place.rotation);
+  const at = (u: number, v: number, lift = 0) => {
+    const x = (u - sprite.width / 2) * place.scale * (place.flip ? -1 : 1), y = (v - sprite.height / 2) * place.scale - lift;
+    return { x: place.x + x * cos - y * sin, y: place.y + x * sin + y * cos };
+  };
+  const right = box.x + box.width, bottom = box.y + box.height;
+  return { corners: [at(box.x, box.y), at(right, box.y), at(right, bottom), at(box.x, bottom)], top: at(box.x + box.width / 2, box.y), turn: at(box.x + box.width / 2, box.y, gap) };
+};
 
 const CanvasViewport = forwardRef<CanvasViewportHandle, CanvasViewportProps>(
-  ({ imageSrc, activeTool, brushSize, brushHardness = 1, onStrokeEnd, onLassoClick, processing = false, overlay = null, className }, ref) => {
+  ({ imageSrc, activeTool, brushSize, brushHardness = 1, onStrokeEnd, onLassoClick, processing = false, overlay = null, floating = null, onPlace, className }, ref) => {
     const containerRef = useRef<HTMLDivElement>(null);
     const photoCanvasRef = useRef<HTMLCanvasElement>(null);
     const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -86,6 +109,7 @@ const CanvasViewport = forwardRef<CanvasViewportHandle, CanvasViewportProps>(
     const drawingRef = useRef<{ pointerId: number; last: { x: number; y: number } } | null>(null);
     const panRef = useRef<{ pointerId: number; x: number; y: number } | null>(null);
     const spaceHeldRef = useRef(false);
+    const floatRef = useRef<{ pointerId: number; kind: 'move' | 'scale' | 'turn'; from: { x: number; y: number }; place: ObjectPlacement } | null>(null);
     const sampleSourceRef = useRef<{ x: number; y: number } | null>(null);
     const hover=useRef<{x:number;y:number;r:number}|null>(null);
     const sampleStrokeRef = useRef<SampleStroke | undefined>(undefined);
@@ -186,6 +210,28 @@ const CanvasViewport = forwardRef<CanvasViewportHandle, CanvasViewportProps>(
         ctx.drawImage(overlay, 0, 0, widthOf(img), heightOf(img));
         ctx.globalAlpha = 1;
       }
+      if (floating) {
+        const { place, preview } = floating;
+        if (preview && preview.place.flip === place.flip) {
+          ctx.save();
+          ctx.translate(place.x, place.y);
+          ctx.rotate(place.rotation - preview.place.rotation);
+          ctx.scale(place.scale / preview.place.scale, place.scale / preview.place.scale);
+          ctx.translate(-preview.place.x, -preview.place.y);
+          ctx.imageSmoothingQuality = 'high';
+          ctx.drawImage(preview.layer, preview.x, preview.y);
+          ctx.restore();
+        }
+        const { corners, top, turn } = handlesOf(floating, 28 / t.scale), r = HANDLE / t.scale;
+        ctx.beginPath();
+        corners.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+        ctx.closePath();
+        ctx.moveTo(top.x, top.y); ctx.lineTo(turn.x, turn.y);
+        ctx.strokeStyle = 'rgb(0 0 0 / .55)'; ctx.lineWidth = 3 / t.scale; ctx.stroke();
+        ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.2 / t.scale; ctx.stroke();
+        ctx.fillStyle = '#285abe';
+        for (const p of [...corners, turn]) { ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
+      }
       const mask = maskCanvasRef.current;
       const stroke = drawingRef.current ? softStrokeRef.current ?? strokeCanvasRef.current : null;
       if (mask && (maskDirtyRef.current || stroke)) {
@@ -195,7 +241,7 @@ const CanvasViewport = forwardRef<CanvasViewportHandle, CanvasViewportProps>(
         ctx.globalAlpha = 1;
       }
       ctx.restore();
-    }, [activeTool, overlay, updateSoftStroke]);
+    }, [activeTool, overlay, floating, updateSoftStroke]);
 
     const drawRef = useRef(draw);
     drawRef.current = draw;
@@ -208,7 +254,7 @@ const CanvasViewport = forwardRef<CanvasViewportHandle, CanvasViewportProps>(
 
     useEffect(() => {
       render();
-    }, [render, activeTool, overlay]);
+    }, [render, activeTool, overlay, floating]);
 
     // Reset the flag too: a remount (React StrictMode) would otherwise never draw again.
     useEffect(() => () => { cancelAnimationFrame(frameRef.current); frameRef.current = 0; }, []);
@@ -398,6 +444,19 @@ const CanvasViewport = forwardRef<CanvasViewportHandle, CanvasViewportProps>(
       }
       if (e.button !== 0) return;
       const ip = screenToImage(p.x, p.y);
+      if (activeTool === 'insert') {
+        if (floating) {
+          const reach = 14 / transformRef.current.scale;
+          const { corners, turn } = handlesOf(floating, 28 / transformRef.current.scale);
+          const near = (q: { x: number; y: number }) => Math.hypot(q.x - ip.x, q.y - ip.y) <= reach;
+          // Uvnitř čtyřúhelníku = na stejné straně všech hran.
+          const sides = corners.map((a, i) => { const b = corners[(i + 1) % 4]; return Math.sign((b.x - a.x) * (ip.y - a.y) - (b.y - a.y) * (ip.x - a.x)); });
+          const kind = near(turn) ? 'turn' : corners.some(near) ? 'scale' : sides.every(s => s === sides[0]) ? 'move' : null;
+          if (kind) { floatRef.current = { pointerId: e.pointerId, kind, from: ip, place: floating.place }; return; }
+        }
+        panRef.current = { pointerId: e.pointerId, ...p };
+        return;
+      }
       if (activeTool === 'clone' || activeTool === 'heal') {
         const image = imageRef.current;
         if (!image || ip.x < 0 || ip.y < 0 || ip.x >= widthOf(image) || ip.y >= heightOf(image)) return;
@@ -422,6 +481,23 @@ const CanvasViewport = forwardRef<CanvasViewportHandle, CanvasViewportProps>(
         cursorRef.current.style.display = 'block';
         cursorRef.current.style.transform = `translate3d(${p.x}px, ${p.y}px, 0) translate(-50%, -50%)`;
       }
+      const float = floatRef.current;
+      if (float?.pointerId === e.pointerId) {
+        const ip = screenToImage(p.x, p.y), { place, from } = float;
+        if (float.kind === 'move') onPlace?.({ ...place, x: place.x + ip.x - from.x, y: place.y + ip.y - from.y });
+        else if (float.kind === 'scale') {
+          const ratio = Math.hypot(ip.x - place.x, ip.y - place.y) / Math.max(1, Math.hypot(from.x - place.x, from.y - place.y));
+          onPlace?.({ ...place, scale: place.scale * Math.min(20, Math.max(0.05, ratio)) });
+        } else {
+          let angle = place.rotation + Math.atan2(ip.y - place.y, ip.x - place.x) - Math.atan2(from.y - place.y, from.x - place.x);
+          angle = Math.atan2(Math.sin(angle), Math.cos(angle));
+          // Shift drží násobky 15°, blízko nuly se objekt srovná sám.
+          if (e.shiftKey) angle = Math.round(angle / (Math.PI / 12)) * (Math.PI / 12);
+          else if (Math.abs(angle) < 0.015) angle = 0;
+          onPlace?.({ ...place, rotation: angle });
+        }
+        return;
+      }
       if (panRef.current?.pointerId === e.pointerId) {
         transformRef.current.offsetX += p.x - panRef.current.x;
         transformRef.current.offsetY += p.y - panRef.current.y;
@@ -444,6 +520,7 @@ const CanvasViewport = forwardRef<CanvasViewportHandle, CanvasViewportProps>(
     };
 
     const onPointerUp = (e: React.PointerEvent) => {
+      if (floatRef.current?.pointerId === e.pointerId) { floatRef.current = null; return; }
       if (panRef.current?.pointerId === e.pointerId) {
         panRef.current = null;
         return;

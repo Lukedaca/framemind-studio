@@ -13,6 +13,9 @@ import { isIdentity } from '../utils/registerImage';
 import type { RetouchLayer } from '../types';
 import { deliveryEdits, sheet, type Delivery } from '../utils/delivery';
 import RetouchPanel from './editor/RetouchPanel';
+import ObjectPicker from './editor/ObjectPicker';
+import { loadSprite, naturalScale, renderInsert, startPlace, type InsertPatch, type LoadedSprite } from '../services/insertObject';
+import type { ObjectPlacement, ObjectSprite } from '../types';
 import RetouchVariants, { type RetouchVariant } from './editor/RetouchVariants';
 import ExportPanel, { type ExportOptions } from './editor/ExportPanel';
 import { Segmented } from './editor/ui';
@@ -371,7 +374,7 @@ const EditorView: React.FC<EditorViewProps> = (props) => {
       viewport.getSourceCanvas() === attempt.source;
   }, []);
 
-  const applyRetouchPatch = useCallback((attempt: RetouchAttempt, patch: InpaintPatch | SamplePatch, mask: Promise<Blob | null>, params: RetouchParams) => {
+  const applyRetouchPatch = useCallback((attempt: RetouchAttempt, patch: InpaintPatch | SamplePatch | InsertPatch, mask: Promise<Blob | null>, params: RetouchParams) => {
     try {
       const viewport = viewportRef.current;
       if (!viewport || !isRetouchCurrent(attempt)) return;
@@ -572,10 +575,88 @@ const EditorView: React.FC<EditorViewProps> = (props) => {
     setLassoObjects([]);
   };
 
+  // --- Přidání objektu ---
+  const [picking, setPicking] = useState(false);
+  const [insertSource, setInsertSource] = useState<string | null>(null);
+  const [insertObject, setInsertObject] = useState<LoadedSprite | null>(null);
+  const [place, setPlace] = useState<ObjectPlacement | null>(null);
+  const [insertPreview, setInsertPreview] = useState<(InsertPatch & { place: ObjectPlacement }) | null>(null);
+  const inserting = mode === 'retouch' && retouchTool === 'insert';
+  const floating = useMemo(() => (inserting && insertObject && place ? { sprite: insertObject.sprite, place, preview: insertPreview } : null),
+    [inserting, insertObject, place, insertPreview]);
+
+  const discardInsert = useCallback(() => {
+    setPicking(false);
+    setInsertObject(null);
+    setPlace(null);
+    setInsertPreview(null);
+  }, []);
+  // Uvolnit bitmapy a vrstvy, které už nikdo nekreslí.
+  useEffect(() => () => { insertObject?.image.close(); insertObject?.shadow?.close(); }, [insertObject]);
+  useEffect(() => () => { if (insertPreview) releaseRetouchLayer(insertPreview); }, [insertPreview]);
+  useEffect(() => { discardInsert(); setInsertSource(null); }, [activeFile?.id, mode, discardInsert]);
+
+  // Přesný vzhled (světlo, ostrost, zrno) se dopočítá, jakmile se objekt zastaví.
+  useEffect(() => {
+    if (!inserting || !insertObject || !place) return;
+    const timer = setTimeout(() => {
+      const source = viewportRef.current?.getSourceCanvas();
+      const patch = source && renderInsert(source, insertObject, place);
+      setInsertPreview(patch ? { ...patch, place } : null);
+    }, 50);
+    return () => clearTimeout(timer);
+  }, [inserting, insertObject, place]);
+
+  const loadInsertSource = async (id: string) => {
+    if (id === activeFile?.id) {
+      const source = viewportRef.current?.getSourceCanvas();
+      if (!source) throw new Error('PHOTO_NOT_READY');
+      return source;
+    }
+    const file = filesRef.current.find(f => f.id === id);
+    if (!file) throw new Error('PHOTO_NOT_FOUND');
+    const bitmap = await createImageBitmap(file.file);
+    const canvas = document.createElement('canvas');
+    canvas.width = bitmap.width;
+    canvas.height = bitmap.height;
+    canvas.getContext('2d')!.drawImage(bitmap, 0, 0);
+    bitmap.close();
+    return canvas;
+  };
+  const insertFailed = (error: unknown) => {
+    console.error('Adding an object failed:', error);
+    addNotification(t.retouch_failed, 'error');
+  };
+  const pickObject = async (sprite: ObjectSprite) => {
+    try {
+      const size = viewportRef.current?.getImageSize();
+      if (!size) return;
+      setInsertObject(await loadSprite(sprite));
+      setPlace(startPlace(sprite, size, sprite.sourceId === activeFile?.id));
+      setPicking(false);
+    } catch (error) { insertFailed(error); }
+  };
+  const applyInsert = () => {
+    const vp = viewportRef.current, source = vp?.getSourceCanvas();
+    if (!activeFile || !vp || !source || !insertObject || !place || retouchBusy || savingRef.current) return;
+    const patch = renderInsert(source, insertObject, place);
+    if (!patch) { addNotification(t.insert_outside, 'info'); return; }
+    baseUrlRef.current = activeFile.previewUrl;
+    // Vrstva masku nepotřebuje: co přidat a kam, nese sám postup.
+    const mask = document.createElement('canvas');
+    mask.width = mask.height = 1;
+    applyRetouchPatch({
+      request: ++retouchRequestRef.current, scope: retouchScopeRef.current, source, version: vp.getContentVersion(),
+      fileId: activeFile.id, name: activeFile.file.name, type: outputType(activeFile.file),
+    }, patch, storeMask(mask), { tool: 'insert', sprite: insertObject.sprite, place, strength: 1 });
+    discardInsert();
+  };
+
   const changeRetouchTool = (tool: Exclude<RetouchTool, 'none'>) => {
     // Výběr z lasa zůstane v masce — štětcem se dá doladit a puštěním tahu odstranit.
     setLassoObjects([]);
-    if (tool === 'clone' || tool === 'heal') viewportRef.current?.clearMask();
+    if (tool === 'clone' || tool === 'heal' || tool === 'insert') viewportRef.current?.clearMask();
+    setPicking(tool === 'insert' && !insertObject);
     setRetouchTool(tool);
   };
 
@@ -925,7 +1006,12 @@ const EditorView: React.FC<EditorViewProps> = (props) => {
             onLassoClick={onLassoClick}
             processing={retouchBusy || savingRetouch}
             overlay={isComparing ? null : changes?.map}
+            floating={isComparing ? null : floating}
+            onPlace={setPlace}
           />
+          {inserting && picking && !isComparing && (
+            <ObjectPicker sourceId={insertSource ?? activeFile.id} loadSource={loadInsertSource} onPick={pickObject} onClose={() => setPicking(false)} onError={insertFailed} />
+          )}
           {isComparing && <span className="fm-chip is-active pointer-events-none absolute left-1/2 top-4 -translate-x-1/2">{t.editor_original}</span>}
           {clean && <button className="absolute right-2 top-2 bg-black/70 p-2" onClick={()=>setClean(false)}>Esc</button>}
           {batch && <div className="absolute bottom-4 left-4 flex gap-2">
@@ -936,9 +1022,9 @@ const EditorView: React.FC<EditorViewProps> = (props) => {
             <button className="fm-btn-ghost" onClick={stop}>{cs?'Zastavit':'Stop'}</button>
           </div>}
           {replaying && <button className="fm-btn-ghost absolute bottom-4 left-4" onClick={stop}>{cs?'Zastavit':'Stop'}</button>}
-          {mode === 'retouch' && !retouchBusy && !isComparing && (
+          {mode === 'retouch' && !retouchBusy && !isComparing && (retouchTool !== 'insert' || floating) && (
             <p className="stage-hint">
-              {retouchTool === 'clone' || retouchTool === 'heal' ? t.retouch_sample_hint : retouchTool === 'lasso' ? t.lasso_stage_hint : t.retouch_hint}
+              {retouchTool === 'clone' || retouchTool === 'heal' ? t.retouch_sample_hint : retouchTool === 'lasso' ? t.lasso_stage_hint : retouchTool === 'insert' ? t.insert_stage_hint : t.retouch_hint}
             </p>
           )}
           {(retouching || busyLabel) && (
@@ -999,6 +1085,20 @@ const EditorView: React.FC<EditorViewProps> = (props) => {
               feather={feather}
               onFeatherChange={setFeather}
               tool={retouchTool}
+              insert={{
+                files,
+                activeFileId: activeFile.id,
+                sourceId: insertSource ?? activeFile.id,
+                onSource: id => { setInsertSource(id); setPicking(true); },
+                picking,
+                onPick: () => setPicking(true),
+                place,
+                baseScale: insertObject ? naturalScale(insertObject.sprite, viewportRef.current?.getImageSize()?.width ?? insertObject.sprite.photoWidth) : 1,
+                hasShadow: !!insertObject?.shadow,
+                onPlace: setPlace,
+                onInsert: applyInsert,
+                onDiscard: discardInsert,
+              }}
               lasso={{
                 status: lassoStatus,
                 busy: lassoBusy,

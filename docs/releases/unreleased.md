@@ -45,8 +45,22 @@ na 6 z 286. Bez modelu a bez rozpoznávání osob. Dříve vyhodnocené sady je 
 se poznají i při pohybu do půl vteřiny. Na archivu by vyřadila o 789 fotek víc, ale
 u 79 vydaných by zůstal jiný snímek téže série. [Podrobnosti](../culling.md#jeden-snímek-ze-série).
 
-Kontroly: `node scripts/culling-safeguard-smoke.mjs`, `node scripts/editor-pixel-audit.mjs`
-a `node scripts/raw-redevelop-smoke.mjs [soubor.CR2]`.
+**Přidání objektu.** Nový nástroj **Přidat** v retuši vezme objekt z téže nebo jiné fotky v sadě.
+Kolem objektu stačí nakreslit rámeček, obrys najde vlastní výpočet podle barvy, hran a ostrosti.
+Bez modelu a bez internetu. Chybějící část se doplní tahem, přebytečná ubere tahem s Alt.
+Objekt se na místě posouvá, zvětšuje a otáčí. Studio srovná světlo, barvu, ostrost a zrno
+s okolím a přenese stín, pokud ho na jednolité zemi najde. Výsledek je samostatná vrstva
+a přežije nové vyvolání RAW. Před davem nebo na pozadí stejné barvy obrys obvykle potřebuje
+pár oprav tahem. Věc, která na žádné fotce není, Studio vytvořit neumí.
+Zkoušeno na 14 objektech z 6 sportovních fotek, jiné žánry zkoušené nejsou.
+
+**Rozložení editoru.** Fotka má víc místa: postup práce je v úzké liště vlevo a nástroje retuše
+u hrany plátna mají ikonu i název. Všechny úpravy jsou v jednom panelu s hledáním podle názvu,
+složené oddíly si pamatují stav. **Ukázat upravená místa** označí, kam retuš sáhla a jak velkou
+část fotky změnila. Výběr lasem má nastavitelnou měkkost okraje.
+
+Kontroly: `node scripts/culling-safeguard-smoke.mjs`, `node scripts/editor-pixel-audit.mjs`,
+`node scripts/insert-object-smoke.mjs` a `node scripts/raw-redevelop-smoke.mjs [soubor.CR2]`.
 
 ## Automatický výběr po importu ve verzi 0.2.3
 

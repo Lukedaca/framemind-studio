@@ -28,6 +28,7 @@ try {
     const { replayRetouch } = await import('/services/redevelop.ts');
     const { inpaintRegion } = await import('/services/localInpaint.ts');
     const { sampleRetouch } = await import('/services/sampleRetouch.ts');
+    const { takeObject, loadSprite, renderInsert } = await import('/services/insertObject.ts');
     const { storePatch, storeMask, withOp, flatten } = await import('/services/retouchStack.ts');
     const { IDENTITY } = await import('/utils/registerImage.ts');
     const make = (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h });
@@ -63,6 +64,13 @@ try {
     const clone = dot(420, 120, 14), stroke = { source: { x: 480, y: 160 }, target: { x: 420, y: 120 } };
     await add(sampleRetouch(work, clone, stroke, false, 1), clone, { tool: 'sample', stroke, heal: false, strength: 1, perspective: 0 });
     layers[1].opacity = 50;
+    // An added object keeps its pixels and moves with the photo.
+    const donor = make(300, 300), d = donor.getContext('2d');
+    d.fillStyle = '#50783c'; d.fillRect(0, 0, 300, 300); d.fillStyle = '#d22828'; d.fillRect(120, 90, 60, 80);
+    const chosen = make(300, 300); chosen.getContext('2d').fillRect(120, 90, 60, 80);
+    const sprite = await takeObject(donor, chosen, { x: 0, y: 0, width: 300, height: 300 }, 'donor');
+    const insertOp = { tool: 'insert', sprite, strength: 1, place: { x: 120, y: 280, scale: 1, rotation: 0, flip: false, match: 0, brightness: 0, shadow: 1 } };
+    await add(renderInsert(work, await loadSprite(sprite), insertOp.place), make(1, 1), insertOp);
     const options = { isCancelled: () => false, onProgress() {} };
     const max = (a, b) => a.data.reduce((worst, v, i) => Math.max(worst, Math.abs(v - b.data[i])), 0);
     const before = await pixels(await flatten(base, layers));
@@ -72,7 +80,7 @@ try {
     let outside = 0, inside = 0;
     for (let y = 0; y < 408; y++) for (let x = 0; x < 620; x++) {
       const i = (y * 620 + x) * 4, changed = Math.abs(a.data[i] - b.data[i]) + Math.abs(a.data[i + 1] - b.data[i + 1]);
-      const near = Math.hypot(x - 310, y - 204) < 34 || Math.hypot(x - 430, y - 124) < 20;
+      const near = Math.hypot(x - 310, y - 204) < 34 || Math.hypot(x - 430, y - 124) < 20 || (x > 70 && x < 200 && y > 200 && y < 350);
       if (changed) { if (near) inside++; else outside++; }
     }
     // The clone must hold the new development's colours, not the old ones.
@@ -85,6 +93,7 @@ try {
       identical: max(before, await pixels(same.file)), inside, outside,
       cloneError: Math.abs(at(a, 430, 124) - (at(b, 490, 164) + at(b, 430, 124)) / 2),
       opacity: moved.layers.map(l => l.opacity), size: moved.layers.map(l => [l.op.width, l.op.height]),
+      place: moved.layers[2].op.place, object: [...a.data.slice((275 * 620 + 130) * 4, (275 * 620 + 130) * 4 + 3)],
       stroke: moved.layers[1].op.stroke, legacyKept: kept.layers[0].patch === legacy.patch, refused, stopped,
     };
   });
@@ -92,9 +101,11 @@ try {
   assert.equal(report.identical, 0, 'Replay on the same development must reproduce the pixels');
   assert.ok(report.inside > 200); assert.equal(report.outside, 0, 'Only retouched places may differ');
   assert.ok(report.cloneError <= 1);
-  assert.deepEqual(report.opacity, [100, 50]);
-  assert.deepEqual(report.size, [[620, 408], [620, 408]]);
+  assert.deepEqual(report.opacity, [100, 50, 100]);
+  assert.deepEqual(report.size, [[620, 408], [620, 408], [620, 408]]);
   assert.deepEqual(report.stroke, { source: { x: 490, y: 164 }, target: { x: 430, y: 124 } });
+  assert.deepEqual([report.place.x, report.place.y, report.place.scale], [130, 284, 1]);
+  assert.ok(report.object.every((v, i) => Math.abs(v - [210, 40, 40][i]) <= 3), 'The added object keeps its own pixels');
   assert.ok(report.legacyKept);
   assert.equal(report.refused, 'RETOUCH_NOT_REPLAYABLE');
   assert.equal(report.stopped, 'AbortError');

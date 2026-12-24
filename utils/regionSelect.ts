@@ -48,10 +48,16 @@ export interface RegionMap {
   sizes: Float64Array;
   /** Dílek se dotýká okraje fotky. */
   border: Uint8Array;
+  /** Průměrná barva (OKLab ×100), tři čísla na dílek. */
+  mean: Float64Array;
+  /** Těžiště dílku, dvě čísla na dílek. */
+  center: Float64Array;
   /** Sousedství seřazená podle síly hranice: a, b, síla. */
   edgeA: Int32Array;
   edgeB: Int32Array;
   edgeW: Float32Array;
+  /** Délka společné hranice v px. */
+  edgeLength: Float32Array;
 }
 
 export interface RegionCandidate {
@@ -197,6 +203,7 @@ export function buildRegionMap(rgba: ArrayLike<number>, w: number, h: number): R
   const sizes = new Float64Array(count);
   const border = new Uint8Array(count);
   const mean = new Float64Array(count * 3);
+  const center = new Float64Array(count * 2);
   // Struktura dílku: průměrná místní změna jasu. Hladká kůže ≈ 0, dav, tráva
   // a písmo výš. Odliší objekt od pozadí podobné barvy.
   // Jen dvojice uvnitř dílku — skok přes vlastní hranu objektu sem nepatří.
@@ -210,12 +217,14 @@ export function buildRegionMap(rgba: ArrayLike<number>, w: number, h: number): R
     // dílku pak strukturu nepředstírá.
     if (px < w - 1 && labels[p + 1] === r) { texture[r] += Math.min(TEXTURE_CAP, Math.abs(lab[(p + 1) * 3] - lab[p * 3])); texturePairs[r]++; }
     if (p + w < w * h && labels[p + w] === r) { texture[r] += Math.min(TEXTURE_CAP, Math.abs(lab[(p + w) * 3] - lab[p * 3])); texturePairs[r]++; }
+    center[r * 2] += px; center[r * 2 + 1] += (p - px) / w;
     mean[r * 3] += lab[p * 3]; mean[r * 3 + 1] += lab[p * 3 + 1]; mean[r * 3 + 2] += lab[p * 3 + 2];
     const x = p % w, y = (p - x) / w;
     if (x === 0 || y === 0 || x === w - 1 || y === h - 1) border[r] = 1;
   }
   for (let r = 0; r < count; r++) {
     for (let c = 0; c < 3; c++) mean[r * 3 + c] /= sizes[r];
+    center[r * 2] /= sizes[r]; center[r * 2 + 1] /= sizes[r];
     texture[r] = texturePairs[r] ? (2 * texture[r]) / texturePairs[r] : 0;
   }
 
@@ -235,21 +244,22 @@ export function buildRegionMap(rgba: ArrayLike<number>, w: number, h: number): R
     if (x < w - 1) touch(p, p + 1);
     if (y < h - 1) touch(p, p + w);
   }
-  const list: { a: number; b: number; w: number }[] = [];
+  const list: { a: number; b: number; w: number; length: number }[] = [];
   pairs.forEach(([length, stepSum], key) => {
     const a = Math.floor(key / count), b = key % count;
     const dl = mean[a * 3] - mean[b * 3], da = mean[a * 3 + 1] - mean[b * 3 + 1], db = mean[a * 3 + 2] - mean[b * 3 + 2];
     // Rozdíl průměrných barev + jak ostrý je skok přímo na hranici.
     const weight = 0.6 * Math.sqrt(dl * dl + da * da + db * db) + 0.4 * (stepSum / length) * 3
       + TEXTURE_WEIGHT * Math.abs(texture[a] - texture[b]);
-    list.push({ a, b, w: weight });
+    list.push({ a, b, w: weight, length });
   });
   list.sort((x, y) => x.w - y.w);
   return {
-    w, h, labels, count, sizes, border,
+    w, h, labels, count, sizes, border, mean, center,
     edgeA: Int32Array.from(list, e => e.a),
     edgeB: Int32Array.from(list, e => e.b),
     edgeW: Float32Array.from(list, e => e.w),
+    edgeLength: Float32Array.from(list, e => e.length),
   };
 }
 
@@ -279,7 +289,7 @@ function mergeAt(map: RegionMap, k: number) {
 }
 
 /** Dílky výběru + doplněné uzavřené díry menší než čtvrtina výběru. */
-function fillHoles(map: RegionMap, inside: Uint8Array) {
+export function fillRegionHoles(map: RegionMap, inside: Uint8Array) {
   let area = 0;
   for (let r = 0; r < map.count; r++) if (inside[r]) area += map.sizes[r];
   const adjacency: number[][] = Array.from({ length: map.count }, () => []);
@@ -341,7 +351,7 @@ export function selectRegion(map: RegionMap, x: number, y: number): { candidates
   }
   chosen.sort((a, b) => a.area - b.area);
   const candidates = chosen.map(run => {
-    const inside = fillHoles(map, run.members.slice());
+    const inside = fillRegionHoles(map, run.members.slice());
     const logits = new Float32Array(total);
     let area = 0;
     for (let p = 0; p < total; p++) {

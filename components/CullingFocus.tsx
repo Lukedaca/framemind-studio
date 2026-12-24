@@ -172,7 +172,7 @@ const CullingFocus: React.FC<CullingFocusProps> = props => {
     { value: 'reject', label: tr('cull_decision_reject'), count: countByDecision.reject, color: FOCUS_COLORS.reject },
     { value: 'keep', label: tr('cull_decision_keep'), count: countByDecision.keep, color: FOCUS_COLORS.keep },
     { value: 'undecided', label: tr('cull_focus_filter_undecided'), count: undecidedCount },
-    { value:'picks', label:'★ '+tr('cull_eye_title'), count:files.filter(f=>results.get(f.id)?.eyePick && getEffectiveDecision(results.get(f.id))!=='reject').length },
+    { value:'picks', label:'★ '+tr('cull_filter_auto'), count:files.filter(f=>results.get(f.id)?.eyePick && getEffectiveDecision(results.get(f.id))!=='reject').length },
   ];
 
   return (

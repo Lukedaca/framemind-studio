@@ -3,6 +3,7 @@ import { useTranslation } from '../../contexts/LanguageContext';
 import type { InpaintContext } from '../../utils/inpaintMath';
 import type { RetouchLayer } from '../../types';
 import type { ActiveRetouchTool } from './ToolDock';
+import InsertControls, { type InsertProps } from './InsertControls';
 import { Fold, PanelSection, Range, Segmented } from './ui';
 
 export type LassoStatus =
@@ -26,6 +27,7 @@ interface LassoProps {
 interface RetouchPanelProps {
   tool: ActiveRetouchTool;
   lasso: LassoProps;
+  insert: InsertProps;
   context: InpaintContext;
   onContextChange: (context: InpaintContext) => void;
   compareVariants: boolean;
@@ -91,11 +93,12 @@ const RetouchPanel: React.FC<RetouchPanelProps> = (props) => {
   const { t, language } = useTranslation();
   const { tool, layers } = props;
   const samples = tool === 'clone' || tool === 'heal';
-  const heading = { brush: t.retouch_title, lasso: t.retouch_tool_lasso, clone: t.retouch_tool_clone, heal: t.retouch_tool_heal }[tool];
-  const lead = { brush: t.retouch_lead, lasso: t.lasso_hint, clone: t.retouch_sample_hint, heal: t.retouch_heal_desc }[tool];
+  const heading = { brush: t.retouch_title, lasso: t.retouch_tool_lasso, clone: t.retouch_tool_clone, heal: t.retouch_tool_heal, insert: t.insert_title }[tool];
+  const lead = { brush: t.retouch_lead, lasso: t.lasso_hint, clone: t.retouch_sample_hint, heal: t.retouch_heal_desc, insert: props.insert.place ? t.insert_place_lead : t.insert_lead }[tool];
   const contextHint = { auto: t.retouch_context_auto_desc, detail: t.retouch_context_detail_desc, wide: t.retouch_context_wide_desc }[props.context];
   const layerName = (layer: RetouchLayer) => !layer.op ? t.retouch_layer_plain
     : layer.op.tool === 'fill' ? t.retouch_layer_fill
+    : layer.op.tool === 'insert' ? t.retouch_layer_insert
     : layer.op.heal ? t.retouch_tool_heal : t.retouch_tool_clone;
 
   return (
@@ -104,11 +107,12 @@ const RetouchPanel: React.FC<RetouchPanelProps> = (props) => {
         <h2 className="font-display text-[17px] text-ink-50">{heading}</h2>
         <p className="mb-4 mt-1.5 text-[13px] leading-relaxed text-ink-300">{lead}</p>
         <div className="space-y-3">
-          {tool !== 'lasso' && <>
+          {tool === 'insert' && <InsertControls {...props.insert} />}
+          {tool !== 'lasso' && tool !== 'insert' && <>
             <Range label={t.retouch_brush_size} value={props.brushSize} min={8} max={240} unit=" px" defaultValue={48} onChange={props.onBrushSizeChange} />
             <Range label={t.retouch_brush_hardness} value={props.brushHardness} min={0} max={100} unit=" %" defaultValue={85} onChange={props.onBrushHardnessChange} />
           </>}
-          <Range label={t.retouch_strength} value={props.strength} min={10} max={100} unit=" %" defaultValue={100} onChange={props.onStrengthChange} />
+          {tool !== 'insert' && <Range label={t.retouch_strength} value={props.strength} min={10} max={100} unit=" %" defaultValue={100} onChange={props.onStrengthChange} />}
           {samples && <Range label={t.retouch_perspective} value={props.perspective} min={-80} max={80} unit=" %" onChange={props.onPerspectiveChange} />}
           {tool === 'brush' && <label className="fm-check"><input type="checkbox" checked={props.linesOnly} onChange={() => props.onLinesOnlyChange(!props.linesOnly)} />{t.retouch_lines_only}</label>}
           {tool === 'lasso' && <Range label={t.lasso_feather} value={props.feather} min={0} max={60} unit=" px" onChange={props.onFeatherChange} />}
@@ -116,7 +120,7 @@ const RetouchPanel: React.FC<RetouchPanelProps> = (props) => {
         </div>
       </section>
 
-      {!samples && (
+      {!samples && tool !== 'insert' && (
         <Fold id="retouch-fill" title={t.retouch_context}>
           <Segmented<InpaintContext>
             size="sm"
@@ -154,7 +158,7 @@ const RetouchPanel: React.FC<RetouchPanelProps> = (props) => {
       )}
 
       <PanelSection title={t.retouch_controls}>
-        <p className="text-[12px] leading-relaxed text-ink-300">{t.retouch_shortcuts}</p>
+        <p className="text-[12px] leading-relaxed text-ink-300">{tool === 'insert' ? t.insert_shortcuts : t.retouch_shortcuts}</p>
         <p className="text-[12px] leading-relaxed text-ink-300">{t.retouch_privacy}</p>
       </PanelSection>
     </div>
