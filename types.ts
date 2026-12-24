@@ -1,8 +1,17 @@
 
+import type { InpaintContext } from './utils/inpaintMath';
+
 export type Language = 'cs' | 'en';
 
 export interface RawRecipe { ev:number; cameraWB:boolean; recover:boolean }
-export interface RetouchLayer { patch:Blob; x:number; y:number; opacity:number }
+type RetouchPoint = { x:number; y:number };
+/** Recorded stroke: enough to compute the patch again on another development of the same photo. */
+export type RetouchOp = { mask:Blob; width:number; height:number; strength:number } & (
+  | { tool:'fill'; hardness:number; context:InpaintContext; harmonize:boolean }
+  | { tool:'sample'; stroke:{ source:RetouchPoint; target:RetouchPoint }; heal:boolean; perspective:number }
+);
+/** Layers saved before 0.2.4 have pixels only (no op). */
+export interface RetouchLayer { patch:Blob; x:number; y:number; opacity:number; op?:RetouchOp }
 
 export interface UploadedFile {
   id: string;

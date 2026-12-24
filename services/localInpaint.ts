@@ -11,6 +11,7 @@ import {
   grainSigma,
   maskBoundingBox,
   missingGrain,
+  mulberry32,
   type InpaintContext,
   type Rect,
 } from '../utils/inpaintMath';
@@ -197,7 +198,7 @@ export const inpaintRegion = async (
 
 // Velká díra se počítá zmenšená; zvětšená výplň je hladší než fotka kolem.
 // Přidá se jí zrno změřené v prstenci kolem díry.
-const addMissingGrain = (layer: HTMLCanvasElement, original: HTMLCanvasElement, hole: Uint8Array, holeScale: number) => {
+const addMissingGrain = (layer: HTMLCanvasElement, original: HTMLCanvasElement, hole: Uint8Array, holeScale: number, seed: number) => {
   const w = layer.width;
   const h = layer.height;
   const pixels = w * h;
@@ -220,7 +221,8 @@ const addMissingGrain = (layer: HTMLCanvasElement, original: HTMLCanvasElement, 
   const add = missingGrain(around, filled);
   if (add[0] + add[1] + add[2] < 0.3) return;
   // Součet tří rovnoměrných čísel (0–1) minus 1,5 ≈ Gauss s odchylkou 0,5; ×2 = 1.
-  const gauss = () => (Math.random() + Math.random() + Math.random() - 1.5) * 2;
+  const random = mulberry32(seed);
+  const gauss = () => (random() + random() + random() - 1.5) * 2;
   const norm = 1 / Math.sqrt(0.8 ** 2 + 0.45 ** 2);
   const d = layerData.data;
   for (let i = 0; i < pixels; i++) {
@@ -269,7 +271,8 @@ const fillCrop = async (
   for (let i = 0; i < binary.length; i++) binary[i] = maskData[i * 4 + 3] > HOLE_ALPHA_THRESHOLD ? 1 : 0;
   const hole = dilateMask(binary, w, h, Math.max(1, Math.round(dilation * scale)));
 
-  const { result, ms } = await runFill(originalPixels.slice(), w, h, hole, (crop.x * 31 + crop.y) | 0);
+  const seed = (crop.x * 31 + crop.y) | 0;
+  const { result, ms } = await runFill(originalPixels.slice(), w, h, hole, seed);
   if (blend.harmonize !== false) harmonizeInpaintBoundary(result, originalPixels, hole, w, h);
   workCtx.putImageData(new ImageData(result, w, h), 0, 0);
 
@@ -287,7 +290,7 @@ const fillCrop = async (
     const originalCrop = canvas(crop.width, crop.height);
     originalCrop.getContext('2d')!.drawImage(source, crop.x, crop.y, crop.width, crop.height, 0, 0, crop.width, crop.height);
     try {
-      addMissingGrain(layer, originalCrop, hole, scale);
+      addMissingGrain(layer, originalCrop, hole, scale, seed);
     } catch (error) {
       // Zrno je doladění — když selže (např. paměť), výsledek platí i bez něj.
       console.warn('Grain matching skipped:', error);

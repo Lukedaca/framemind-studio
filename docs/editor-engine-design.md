@@ -1,7 +1,9 @@
 # Návrh nedestruktivního obrazového jádra
 
 Návrh z 19. 12. 2026 vychází z [auditu verze 0.2.3](editor-engine-audit.md).
-Změny níže zatím aplikace neobsahuje.
+Krok 1 (bezpečné nové vyvolání) je od 24. 12. 2026 ve zdrojovém kódu. Ruční
+zarovnání neověřeného snímku a společný prostor souřadnic pro otočené snímky
+zatím chybí, Studio se v takovém případě zeptá. Kroky 2 až 4 aplikace neobsahuje.
 
 ## Co má fotograf získat
 

@@ -6,6 +6,7 @@ import React, { useRef, useEffect, useCallback, useState, forwardRef, useImperat
 // paměť; do plného rozlišení ji převádí až services/localInpaint.ts.
 
 import type { SampleStroke } from '../../services/sampleRetouch';
+import { MAX_MASK_SIDE } from '../../utils/inpaintMath';
 export type RetouchTool = 'none' | 'brush' | 'lasso' | 'clone' | 'heal';
 
 export interface CanvasViewportHandle {
@@ -51,7 +52,6 @@ interface CanvasViewportProps {
 const MIN_ZOOM = 0.05;
 const MAX_ZOOM = 8;
 const ZOOM_STEP = 0.12;
-const MAX_MASK_SIDE = 2048;
 const MASK_COLOR = 'rgb(214, 92, 255)';
 
 const CanvasViewport = forwardRef<CanvasViewportHandle, CanvasViewportProps>(
@@ -201,7 +201,8 @@ const CanvasViewport = forwardRef<CanvasViewportHandle, CanvasViewportProps>(
       render();
     }, [render, activeTool]);
 
-    useEffect(() => () => cancelAnimationFrame(frameRef.current), []);
+    // Reset the flag too: a remount (React StrictMode) would otherwise never draw again.
+    useEffect(() => () => { cancelAnimationFrame(frameRef.current); frameRef.current = 0; }, []);
 
     const fitToScreen = useCallback(() => {
       const container = containerRef.current;

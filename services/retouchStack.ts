@@ -1,9 +1,21 @@
-import type { RetouchLayer } from '../types';
+import type { RetouchLayer, RetouchOp } from '../types';
 import { encodeCanvas } from './localInpaint';
+
+type Params<T>=T extends unknown ? Omit<T,'mask'|'width'|'height'> : never;
+export type RetouchParams=Params<RetouchOp>;
 
 export function storePatch(layer:HTMLCanvasElement,x:number,y:number):Promise<RetouchLayer> {
   // toBlob snapshots before the caller releases the temporary canvas.
   return new Promise((resolve,reject)=>layer.toBlob(blob=>blob ? resolve({patch:blob,x,y,opacity:100}) : reject(Error('PNG')), 'image/png'));
+}
+
+/** Snapshot of the painted mask. Without it the layer still works, it just cannot be recomputed. */
+export const storeMask=(mask:HTMLCanvasElement)=>
+  new Promise<Blob|null>(resolve=>{ try { mask.toBlob(resolve,'image/png'); } catch { resolve(null); } });
+
+export async function withOp(layer:Promise<RetouchLayer>,mask:Promise<Blob|null>,op:RetouchParams,size:{width:number;height:number}):Promise<RetouchLayer> {
+  const [item,blob]=await Promise.all([layer,mask]);
+  return blob ? {...item,op:{...op,...size,mask:blob}} : item;
 }
 
 export async function flatten(base:File,layers:RetouchLayer[]) {

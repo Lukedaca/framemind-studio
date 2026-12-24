@@ -141,6 +141,9 @@ Optional `EDITOR_BASELINE_MODULE` points to a Vite-served copy of an earlier
 renderer from this repository for before/after pixel and timing comparisons.
 These checks exercise Chromium; they do not verify the installed Tauri application.
 
+`node scripts/raw-redevelop-smoke.mjs [photo.CR2]` starts its own server and checks
+that retouching survives a new RAW development. The RAW is only read.
+
 Run `node scripts/editor-history-smoke.mjs` against the same local server to test
 Undo/Redo gestures, auto adjustment, crop, restoring originals, project isolation,
 save failure/retry and complete browser shutdown/restart. It uses synthetic photos

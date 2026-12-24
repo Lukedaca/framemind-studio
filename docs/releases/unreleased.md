@@ -2,6 +2,32 @@
 
 Current Windows preview · [FrameMind Studio 0.2.3](0.2.3.md)
 
+## Po verzi 0.2.3 (nevydáno)
+
+**Nové vyvolání RAW zachová práci.** Každý tah retuše si ukládá masku, nástroj
+a nastavení. Po změně expozice nebo vyvážení bílé se tahy přepočítají na nový
+základ ve stejném pořadí a se stejným krytím, pixelový ořez se posune s obrazem.
+Celá změna je jeden krok historie, přepočet jde zastavit.
+
+JPEG z fotoaparátu a vyvolaný RAW mají jiný výřez. Studio proto jejich polohu
+ověřuje z obrazu. Na 11 snímcích CR2 ze dvou velikostí snímače (5616 × 3744
+a 6000 × 4000) vyšel u 10 posun 10 × 4 px, respektive 12 × 10 px, vždy shodně
+pro danou velikost. Zatmění Měsíce na černé obloze ověřit nešlo. V takovém
+případě se Studio zeptá, zda vyvolat bez retuše; odmítnutí nic nezmění.
+Jiné značky fotoaparátů ověřené nejsou. Vrstvy z verze 0.2.3 a starších nemají
+uložený postup: při shodném výřezu zůstanou v původních barvách, jinak se
+Studio zeptá.
+
+**HSL.** Ztmavení sytých barev už nespadne do černé. RGB (0, 0, 200) při
+světlosti −50 dává (0, 0, 170), dříve (0, 0, 0). Fotky s touto úpravou se
+po otevření vykreslí správně, tedy jinak než dřív.
+
+**Průhledné PNG** zůstane při importu bezztrátové a průhledné. Export do JPEG
+podkládá průhledná místa bílou. Neprůhledné obrázky se importují jako dosud.
+
+Kontroly: `node scripts/editor-pixel-audit.mjs`
+a `node scripts/raw-redevelop-smoke.mjs [soubor.CR2]`.
+
 ## Automatický výběr po importu ve verzi 0.2.3
 
 Po importu více fotek se spustí místní analýza. Jediná fotka v nové sadě se

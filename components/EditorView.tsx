@@ -7,7 +7,9 @@ import DarkroomPanel from './editor/DarkroomPanel';
 import DeliveryPanel from './editor/DeliveryPanel';
 import { matchTone, sampleTone } from '../utils/darkroom';
 import { developRaw, type RawRecipe } from '../services/rawDevelop';
-import { storePatch,flatten,thinMask } from '../services/retouchStack';
+import { storePatch,storeMask,withOp,flatten,thinMask,type RetouchParams } from '../services/retouchStack';
+import { mapCrop, matchGeometry, replayRetouch } from '../services/redevelop';
+import { isIdentity } from '../utils/registerImage';
 import type { RetouchLayer } from '../types';
 import { deliveryEdits, sheet, type Delivery } from '../utils/delivery';
 import RetouchPanel from './editor/RetouchPanel';
@@ -88,6 +90,8 @@ interface RetouchAttempt {
 
 interface PendingRetouch {
   attempt: RetouchAttempt;
+  mask: Promise<Blob | null>;
+  params: (context: InpaintContext) => RetouchParams;
   variants: RetouchVariant[];
 }
 
@@ -123,6 +127,7 @@ const EditorView: React.FC<EditorViewProps> = (props) => {
   const resume=useRef<(()=>void)|null>(null);
   const cancel=useRef(false);
   const [batch,setBatch]=useState(false);
+  const [replaying,setReplaying]=useState(false);
   const jobRef=useRef(false);
   const stop=()=>{ cancel.current=true; resume.current?.(); };
   useEffect(()=>()=>{cancel.current=true;resume.current?.();},[]);
@@ -349,7 +354,7 @@ const EditorView: React.FC<EditorViewProps> = (props) => {
       viewport.getSourceCanvas() === attempt.source;
   }, []);
 
-  const applyRetouchPatch = useCallback((attempt: RetouchAttempt, patch: InpaintPatch | SamplePatch) => {
+  const applyRetouchPatch = useCallback((attempt: RetouchAttempt, patch: InpaintPatch | SamplePatch, mask: Promise<Blob | null>, params: RetouchParams) => {
     try {
       const viewport = viewportRef.current;
       if (!viewport || !isRetouchCurrent(attempt)) return;
@@ -358,7 +363,7 @@ const EditorView: React.FC<EditorViewProps> = (props) => {
       setLastRunMs(patch.ms);
       currentVersionRef.current = version;
       workingCanvasRef.current = attempt.source;
-      saveRetouched(attempt.fileId, attempt.name, attempt.type, storePatch(patch.layer,patch.x,patch.y));
+      saveRetouched(attempt.fileId, attempt.name, attempt.type, withOp(storePatch(patch.layer,patch.x,patch.y),mask,params,{width:attempt.source.width,height:attempt.source.height}));
     } finally {
       // applyPatch copies synchronously; release only after its drawImage completes.
       releaseRetouchLayer(patch);
@@ -397,7 +402,7 @@ const EditorView: React.FC<EditorViewProps> = (props) => {
       if (retouchTool === 'clone' || retouchTool === 'heal') {
         if (!sample) return;
         const patch = sampleRetouch(source, mask, sample, retouchTool === 'heal', retouchStrength / 100,perspective);
-        if (patch) applyRetouchPatch(attempt, patch);
+        if (patch) applyRetouchPatch(attempt, patch, storeMask(mask), { tool: 'sample', stroke: sample, heal: retouchTool === 'heal', strength: retouchStrength / 100, perspective });
         else { vp.clearMask(); addNotification(t.retouch_clone_outside, 'info'); }
         return;
       }
@@ -407,6 +412,8 @@ const EditorView: React.FC<EditorViewProps> = (props) => {
         mask=refined;
       }
       const prepared = prepareInpaintMask(source, mask);
+      const hardness = fromLasso ? 1 : brushHardness / 100, strength = retouchStrength / 100;
+      const params = (context: InpaintContext): RetouchParams => ({ tool: 'fill', hardness, strength, context, harmonize });
       const cropKeys = new Set<string>();
       const choices: InpaintContext[] = compareVariants ? ['auto', 'detail', 'wide'] : [retouchContext];
       const contexts = choices.filter(context => {
@@ -418,16 +425,16 @@ const EditorView: React.FC<EditorViewProps> = (props) => {
       for (const [index, context] of contexts.entries()) {
         if (!isRetouchCurrent(attempt)) return;
         if (compareVariants) setVariantProgress({ current: index + 1, total: contexts.length });
-        const patch = await inpaintRegion(source, mask, { hardness: fromLasso ? 1 : brushHardness / 100, strength: retouchStrength / 100, context, harmonize, isCancelled: () => !isRetouchCurrent(attempt) }, prepared);
+        const patch = await inpaintRegion(source, mask, { hardness, strength, context, harmonize, isCancelled: () => !isRetouchCurrent(attempt) }, prepared);
         if (!isRetouchCurrent(attempt)) { releaseRetouchLayer(patch); return; }
         variants.push({ context, patch });
       }
       if (compareVariants) {
-        const pending = { attempt, variants };
+        const pending = { attempt, variants, mask: storeMask(mask), params };
         pendingRetouchRef.current = pending;
         setPendingRetouch(pending);
         previewOwnsLayers = true;
-      } else applyRetouchPatch(attempt, variants[0].patch);
+      } else applyRetouchPatch(attempt, variants[0].patch, storeMask(mask), params(variants[0].context));
     } catch (e) {
       if (!isRetouchCurrent(attempt)) return;
       vp.clearMask();
@@ -624,7 +631,7 @@ const EditorView: React.FC<EditorViewProps> = (props) => {
       console.error(label,e);
       addNotification(label+' — '+(e instanceof Error ? e.message : t.msg_error),'error');
     } finally {
-      jobRef.current=false; setBatch(false); setPaused(false); resume.current=null;
+      jobRef.current=false; setBatch(false); setReplaying(false); setPaused(false); resume.current=null;
       setBusyLabel(null);
     }
   };
@@ -686,12 +693,34 @@ const EditorView: React.FC<EditorViewProps> = (props) => {
 
   const develop = (recipe:RawRecipe)=>withBusy('RAW · LibRaw',async()=>{
     if(!activeFile?.originalFile) return;
-    if(activeFile.file!==activeFile.baseFile && !await confirmAction(cs?'Nové vyvolání nahradí pracovní kopii včetně retuše. Pokračovat?':'Replace the working copy including retouching?')) return;
-    const file=await developRaw(activeFile.originalFile,recipe);
-    if(cancel.current || filesRef.current.find(f=>f.id===activeFile.id)!==activeFile) return;
+    const {retouchStack:stack,rawRecipe,baseFile}=activeFile;
+    const layers=stack?.layers??[], crop=activeFile.edits?.cropRect, from=stack?.base??activeFile.file;
+    const stale=()=>cancel.current || filesRef.current.find(f=>f.id===activeFile.id)!==activeFile;
+    // Retouching from versions without layers is already part of the pixels.
+    const merged=!rawRecipe && from!==baseFile;
+    const base=await developRaw(activeFile.originalFile,recipe);
+    if(stale()) return;
+    let file=base, retouchStack:UploadedFile['retouchStack'], cropRect:ManualEdits['cropRect'];
+    if(merged || layers.length || crop) {
+      const map=merged?null:await matchGeometry(from,base,!!rawRecipe);
+      const pixelsOnly=layers.filter(item=>!item.op).length;
+      if(stale()) return;
+      if(!map || (pixelsOnly && !isIdentity(map))) {
+        if(!await confirmAction(cs?'Retuš nebo ořez nejde na nové vyvolání spolehlivě přenést. Vyvolat bez nich? Tlačítko Zpět vrátí dosavadní verzi.':'Retouching or crop cannot be carried over reliably. Develop without them? Undo restores the current version.')) return;
+      } else {
+        if(pixelsOnly && !await confirmAction(cs?`Starší vrstvy retuše (${pixelsOnly}) nemají uložený postup. Zůstanou v původních barvách, po vyvolání zkontroluj jejich okraje. Pokračovat?`:`Older retouch layers (${pixelsOnly}) have no recorded strokes. They keep their previous colours, so check their edges afterwards. Continue?`)) return;
+        setReplaying(true);
+        const result=await replayRetouch(base,layers,map,{isCancelled:stale,
+          onProgress:(current,total)=>setBusyLabel((cs?'Přepočítávám retuš ':'Recomputing retouch ')+current+' / '+total)});
+        file=result.file;
+        if(layers.length) retouchStack={base,layers:result.layers};
+        if(crop) cropRect=mapCrop(crop,map,result.width,result.height);
+      }
+    }
+    if(stale()) return;
     const url=URL.createObjectURL(file);
-    onSetFiles(prev=>prev.map(f=>f===activeFile?{...f,file,previewUrl:url,retouchStack:undefined,rawRecipe:recipe,
-      edits:{...(f.edits??INITIAL_EDITS),cropRect:undefined}}:f),'RAW · LibRaw');
+    onSetFiles(prev=>prev.map(f=>f===activeFile?{...f,file,previewUrl:url,retouchStack,rawRecipe:recipe,
+      edits:{...(f.edits??INITIAL_EDITS),cropRect}}:f),'RAW · LibRaw');
   });
 
   const match = ()=>withBusy(cs?'Sjednocení série':'Matching series',async()=>{
@@ -875,6 +904,7 @@ const EditorView: React.FC<EditorViewProps> = (props) => {
             }}>{paused?(cs?'Pokračovat':'Resume'):(cs?'Pozastavit':'Pause')}</button>
             <button className="fm-btn-ghost" onClick={stop}>{cs?'Zastavit':'Stop'}</button>
           </div>}
+          {replaying && <button className="fm-btn-ghost absolute bottom-4 left-4" onClick={stop}>{cs?'Zastavit':'Stop'}</button>}
           {mode === 'retouch' && !retouchBusy && !isComparing && (
             <p className="pointer-events-none absolute left-1/2 top-4 hidden -translate-x-1/2 rounded-full border border-hairline bg-ink-950/70 px-4 py-1.5 text-[12px] text-ink-200 backdrop-blur-md sm:block">
               {retouchTool === 'clone' || retouchTool === 'heal' ? t.retouch_sample_hint : t.retouch_hint}
@@ -988,7 +1018,8 @@ const EditorView: React.FC<EditorViewProps> = (props) => {
           variants={pendingRetouch.variants}
           onApply={patch => {
             try {
-              applyRetouchPatch(pendingRetouch.attempt, patch);
+              const chosen = pendingRetouch.variants.find(item => item.patch === patch)!;
+              applyRetouchPatch(pendingRetouch.attempt, patch, pendingRetouch.mask, pendingRetouch.params(chosen.context));
             } finally {
               releaseRetouchVariants(pendingRetouch.variants);
               pendingRetouchRef.current = null;
