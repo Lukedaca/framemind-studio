@@ -33,6 +33,26 @@ export async function flatten(base:File,layers:RetouchLayer[]) {
   return encodeCanvas(canvas,base.name,'image/png');
 }
 
+/** Zelená mapa všech míst, která retuš změnila, a jejich podíl na ploše fotky. */
+export async function changedAreas(layers:RetouchLayer[],width:number,height:number) {
+  const scale=Math.min(1,1600/Math.max(width,height));
+  const map=document.createElement('canvas');
+  map.width=Math.max(1,Math.round(width*scale)); map.height=Math.max(1,Math.round(height*scale));
+  const ctx=map.getContext('2d',{willReadFrequently:true})!;
+  for(const item of layers) {
+    if(!item.opacity) continue;
+    const bmp=await createImageBitmap(item.patch);
+    try { ctx.drawImage(bmp,item.x*scale,item.y*scale,bmp.width*scale,bmp.height*scale); }
+    finally { bmp.close(); }
+  }
+  const {data}=ctx.getImageData(0,0,map.width,map.height);
+  let sum=0;
+  for(let i=3;i<data.length;i+=4) sum+=data[i];
+  ctx.globalCompositeOperation='source-in';
+  ctx.fillStyle='#1fe07a'; ctx.fillRect(0,0,map.width,map.height);
+  return {map,share:sum/255/(map.width*map.height)};
+}
+
 // Limit detection to the photographer's painted region. A line must contrast
 // consistently with both sides and persist along its tangent.
 export function thinMask(source:HTMLCanvasElement,mask:HTMLCanvasElement) {

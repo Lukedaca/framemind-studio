@@ -151,10 +151,11 @@ try {
     assert.deepEqual(retouched.layers.map(l => l.tool), ['sample', 'fill']);
 
     const develop = async (label, presses) => {
-      await page.locator('.toolrail button').first().click();
+      await page.getByRole('button', { name: 'Úpravy 03', exact: true }).click();
       const summary = page.getByText(label, { exact: true });
-      await summary.click();
-      const slider = page.locator('.lab details[open] input[type=range]').first();
+      // The panel remembers open sections, so only a closed one is clicked.
+      if (!await summary.evaluate(el => el.closest('details').open)) await summary.click();
+      const slider = page.locator('.adjust details[open] input[type=range]').first();
       for (let i = 0; i < presses; i++) await slider.press('ArrowRight');
       await page.getByRole('button', { name: /Vyvolat z originálu/ }).click();
     };

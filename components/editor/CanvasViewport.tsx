@@ -46,6 +46,8 @@ interface CanvasViewportProps {
   onLassoClick?: (point: { x: number; y: number }, subtract: boolean) => void;
   /** Maska zůstane vidět a pulzuje, dokud se počítá výplň. */
   processing?: boolean;
+  /** Barevně vyznačená místa, do kterých retuš zasáhla (přes celou fotku). */
+  overlay?: HTMLCanvasElement | null;
   className?: string;
 }
 
@@ -55,7 +57,7 @@ const ZOOM_STEP = 0.12;
 const MASK_COLOR = 'rgb(214, 92, 255)';
 
 const CanvasViewport = forwardRef<CanvasViewportHandle, CanvasViewportProps>(
-  ({ imageSrc, activeTool, brushSize, brushHardness = 1, onStrokeEnd, onLassoClick, processing = false, className }, ref) => {
+  ({ imageSrc, activeTool, brushSize, brushHardness = 1, onStrokeEnd, onLassoClick, processing = false, overlay = null, className }, ref) => {
     const containerRef = useRef<HTMLDivElement>(null);
     const photoCanvasRef = useRef<HTMLCanvasElement>(null);
     const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -77,6 +79,8 @@ const CanvasViewport = forwardRef<CanvasViewportHandle, CanvasViewportProps>(
     const versionRef = useRef(0);
 
     const transformRef = useRef({ scale: 1, offsetX: 0, offsetY: 0 });
+    // Fotka je přizpůsobená ploše, dokud ji uživatel sám nepřiblíží nebo neposune.
+    const fittedRef = useRef(true);
     const [displayScale, setDisplayScale] = useState(1);
     const maskDirtyRef = useRef(false);
     const drawingRef = useRef<{ pointerId: number; last: { x: number; y: number } } | null>(null);
@@ -177,6 +181,11 @@ const CanvasViewport = forwardRef<CanvasViewportHandle, CanvasViewportProps>(
         ctx.moveTo(point.x, point.y - radius * 1.5); ctx.lineTo(point.x, point.y + radius * 1.5); ctx.stroke();
       }
 
+      if (overlay) {
+        ctx.globalAlpha = 0.6;
+        ctx.drawImage(overlay, 0, 0, widthOf(img), heightOf(img));
+        ctx.globalAlpha = 1;
+      }
       const mask = maskCanvasRef.current;
       const stroke = drawingRef.current ? softStrokeRef.current ?? strokeCanvasRef.current : null;
       if (mask && (maskDirtyRef.current || stroke)) {
@@ -186,7 +195,7 @@ const CanvasViewport = forwardRef<CanvasViewportHandle, CanvasViewportProps>(
         ctx.globalAlpha = 1;
       }
       ctx.restore();
-    }, [activeTool, updateSoftStroke]);
+    }, [activeTool, overlay, updateSoftStroke]);
 
     const drawRef = useRef(draw);
     drawRef.current = draw;
@@ -199,7 +208,7 @@ const CanvasViewport = forwardRef<CanvasViewportHandle, CanvasViewportProps>(
 
     useEffect(() => {
       render();
-    }, [render, activeTool]);
+    }, [render, activeTool, overlay]);
 
     // Reset the flag too: a remount (React StrictMode) would otherwise never draw again.
     useEffect(() => () => { cancelAnimationFrame(frameRef.current); frameRef.current = 0; }, []);
@@ -210,12 +219,13 @@ const CanvasViewport = forwardRef<CanvasViewportHandle, CanvasViewportProps>(
       if (!container || !img) return;
       const cw = container.clientWidth;
       const ch = container.clientHeight;
-      const scale = Math.min(cw / widthOf(img), ch / heightOf(img)) * 0.9;
+      const scale = Math.min(cw / widthOf(img), ch / heightOf(img)) * 0.96;
       transformRef.current = {
         scale,
         offsetX: (cw - widthOf(img) * scale) / 2,
         offsetY: (ch - heightOf(img) * scale) / 2,
       };
+      fittedRef.current = true;
       setDisplayScale(scale);
       render();
     }, [render]);
@@ -269,6 +279,7 @@ const CanvasViewport = forwardRef<CanvasViewportHandle, CanvasViewportProps>(
       t.scale = next;
       t.offsetX = cx - ix * next;
       t.offsetY = cy - iy * next;
+      fittedRef.current = false;
       setDisplayScale(next);
       render();
     }, [render]);
@@ -308,10 +319,10 @@ const CanvasViewport = forwardRef<CanvasViewportHandle, CanvasViewportProps>(
     useEffect(() => {
       const container = containerRef.current;
       if (!container) return;
-      const observer = new ResizeObserver(() => render());
+      const observer = new ResizeObserver(() => { if (fittedRef.current && imageRef.current) fitToScreen(); else render(); });
       observer.observe(container);
       return () => observer.disconnect();
-    }, [render]);
+    }, [render, fitToScreen]);
 
     const startStroke = () => {
       const mask = maskCanvasRef.current;
@@ -415,6 +426,7 @@ const CanvasViewport = forwardRef<CanvasViewportHandle, CanvasViewportProps>(
         transformRef.current.offsetX += p.x - panRef.current.x;
         transformRef.current.offsetY += p.y - panRef.current.y;
         panRef.current = { pointerId: e.pointerId, ...p };
+        fittedRef.current = false;
         render();
         return;
       }
