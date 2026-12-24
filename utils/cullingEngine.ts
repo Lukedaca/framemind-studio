@@ -86,7 +86,7 @@ export function computeFinalScore(metrics: CullingMetrics, genre: CullingGenre |
   return Math.round(Object.values(computeScoreBreakdown(metrics, genre, intent, target)).reduce((sum, item) => sum + item.contribution, 0));
 }
 
-type DecisionContext = Pick<CullingResult, 'duplicateGroupId' | 'isBestInGroup' | 'groupKind' | 'similarityToBest' | 'relativeSharpness' | 'scoreGap' | 'referenceDetailConfidence' | 'relativeNativeSharpness' | 'referenceNativeSharpness' | 'duplicateVerified' | 'intent' | 'focusComparisonVerified' | 'relativeFocusSharpness' | 'referenceFocusSharpness' | 'target' | 'strictness' | 'opticalSeriesBlur' | 'referenceOpticalBlur' | 'opticalSeriesRatio' | 'blurLimit'>;
+type DecisionContext = Pick<CullingResult, 'duplicateGroupId' | 'isBestInGroup' | 'groupKind' | 'similarityToBest' | 'relativeSharpness' | 'scoreGap' | 'referenceDetailConfidence' | 'relativeNativeSharpness' | 'referenceNativeSharpness' | 'duplicateVerified' | 'intent' | 'focusComparisonVerified' | 'relativeFocusSharpness' | 'referenceFocusSharpness' | 'target' | 'strictness' | 'opticalSeriesBlur' | 'referenceOpticalBlur' | 'opticalSeriesRatio' | 'blurLimit' | 'seriesExtra'>;
 // Texture-energy blur signals. Measured edge blur in pixels supersedes them.
 const TEXTURE_SOFT_RISKS = ['cull_risk_auto_soft', 'cull_risk_native_soft', 'cull_risk_preview_soft', 'cull_risk_detail_outside_grid', 'cull_risk_soft_vs_series', 'cull_risk_low_detail'];
 /**
@@ -116,17 +116,25 @@ export function blurEvidence(metrics: CullingMetrics, target: CullingOutputTarge
 }
 const TEXTURE_BLUR_REJECTS = ['cull_reason_native_blur', 'cull_reason_auto_blur', 'cull_reason_soft_alternative'];
 /**
- * Most object outlines are soft while the texture beside them is sharp: the focus
- * landed behind whatever stands in front (advertising board, net, crowd). Evidence
- * for review only, never a rejection. Calibration: Sigma–Sparta flags 7
- * of 447 frames, 5 of them marked back-focus, none published; 9 of 681 published
- * frames from 22 other shoots (RAW and JPEG) would go to review.
+ * Share of object outlines that are soft while the texture beside them is sharp: the
+ * focus landed behind whatever stands in front (advertising board, net, crowd).
+ * Zero when the frame offers too few outlines to tell.
  */
-export function focusBehindSubject(depth: CullingMetrics['depth']): boolean {
-  if (!depth || depth.version !== 1 || ![depth.edges, depth.softFront, depth.sharpFront].every(v => Number.isFinite(v) && v >= 0)) return false;
-  const votes = depth.softFront + depth.sharpFront;
-  return depth.softFront >= Math.max(20, depth.edges * 0.04) && votes > 0 && depth.softFront / votes >= 0.9;
+export function focusBehindShare(depth: CullingMetrics['depth']): number {
+  if (!depth || depth.version !== 1 || ![depth.edges, depth.softFront, depth.sharpFront].every(v => Number.isFinite(v) && v >= 0)) return 0;
+  return depth.softFront >= Math.max(20, depth.edges * 0.04) ? depth.softFront / (depth.softFront + depth.sharpFront) : 0;
 }
+/** Enough to ask the photographer, whatever the sharpness of the frame. */
+export const focusBehindSubject = (depth: CullingMetrics['depth']): boolean => focusBehindShare(depth) >= 0.9;
+/**
+ * Outlines behind the focus reject only together with edges that are not fully sharp
+ * (output pixels). Measured on 26 shoots (5,515 photos, 767 delivered; chance is 14 %
+ * delivered): conservative 43 photos, 1 delivered; balanced 87 and 2; strict 194 and 13.
+ * Limits chosen on 25 shoots and applied to the remaining one: 94 photos, 5 delivered.
+ */
+export const FOCUS_BEHIND_LIMITS: Record<CullingStrictnessLevel, { share: number; blur: number }> = {
+  conservative: { share: 0.85, blur: 0.6 }, balanced: { share: 0.8, blur: 0.6 }, strict: { share: 0.75, blur: 0.5 },
+};
 
 export function deriveTechnicalDecision(metrics: CullingMetrics, finalScore: number,
   context: DecisionContext = {}):
@@ -235,6 +243,9 @@ export function deriveTechnicalDecision(metrics: CullingMetrics, finalScore: num
     strictness === 'strict' ? motion.maxBlur >= 1.6 && motion.ratio >= 1.8
       : strictness === 'balanced' ? motion.maxBlur >= 2.2 && motion.ratio >= 2.0
         : false);
+  const behindLimit = FOCUS_BEHIND_LIMITS[strictness];
+  const focusBehind = assessBlur && !selected.length && reliableOptics(metrics.optics) && metrics.optics.frameBlur !== undefined &&
+    metrics.optics.frameBlur * scale >= behindLimit.blur && focusBehindShare(metrics.depth) >= behindLimit.share;
   const opticalMotionReview = !!motion && !opticalMotionReject && (
     strictness === 'strict' ? motion.maxBlur >= 1.3 && motion.ratio >= 1.5
       : strictness === 'balanced' ? motion.maxBlur >= 1.5 && motion.ratio >= 1.7
@@ -250,7 +261,7 @@ export function deriveTechnicalDecision(metrics: CullingMetrics, finalScore: num
     const nativeOptical = optics(metrics, 'full');
     if (automaticBlur && (nativeOptical?.kind === 'subject-sharp' || nativeOptical?.kind === 'frame-sharp'))
       risks.push('cull_risk_sharpness_conflict');
-    else reasons.push('cull_reason_optics_sharp');
+    else if (!focusBehind) reasons.push('cull_reason_optics_sharp');
   } else if (optical && !opticalMotionReject && !opticalMotionReview) {
     risks.push(optical.kind === 'focus-elsewhere' ? 'cull_risk_optics_focus_elsewhere' : 'cull_risk_optics_soft');
   }
@@ -283,6 +294,7 @@ export function deriveTechnicalDecision(metrics: CullingMetrics, finalScore: num
     ...(opticalSubjectBlur ? ['cull_reason_optics_subject_blur'] : []),
     ...(opticalMotionReject ? ['cull_reason_optics_motion_blur'] : []),
     ...(opticalSeriesBlurReject ? ['cull_reason_optics_series_blur'] : []),
+    ...(focusBehind ? ['cull_reason_focus_behind'] : []),
     ...(emptyClippedPreview ? ['cull_reason_empty_clipped'] : []),
     ...(severeExposure ? ['cull_reason_severe_exposure'] : []),
     ...(assessBlur && severelySoftNative ? ['cull_reason_native_blur'] : []),
@@ -291,6 +303,7 @@ export function deriveTechnicalDecision(metrics: CullingMetrics, finalScore: num
     ...(redundantCopy ? ['cull_reason_redundant_copy'] : []),
     ...(assessBlur && (muchSofterAlternative || muchSofterNativeAlternative) ? ['cull_reason_soft_alternative'] : []),
     ...(softerSelectedAlternative ? ['cull_reason_focus_alternative'] : []),
+    ...(context.duplicateGroupId && context.seriesExtra ? ['cull_reason_series_extra'] : []),
     // Texture energy rejected delivered photos as often as any others; where edge blur
     // was measured, only that measurement may reject.
   ].filter(reason => !optical || !TEXTURE_BLUR_REJECTS.includes(reason));
@@ -298,8 +311,9 @@ export function deriveTechnicalDecision(metrics: CullingMetrics, finalScore: num
   const decision = rejectReasons.length ? 'reject' : risks.length || finalScore < 75 ? 'review' : 'keep';
   reasons.unshift(...rejectReasons);
   if (decision === 'review') reasons.push('cull_reason_needs_review');
-  const technicalRejection = rejectReasons.some(r => r !== 'cull_reason_redundant_copy');
-  return { decision, reasons, risks, rejectionKind: decision === 'reject' ? technicalRejection ? 'technical' : 'redundant' : undefined };
+  const technicalRejection = rejectReasons.some(r => r !== 'cull_reason_redundant_copy' && r !== 'cull_reason_series_extra');
+  return { decision, reasons, risks, rejectionKind: decision !== 'reject' ? undefined :
+    technicalRejection ? 'technical' : redundantCopy ? 'redundant' : 'series' };
 }
 
 export interface PhotoAnalysis {
@@ -440,6 +454,17 @@ function relatedTime(a: SimilarityInput, b: SimilarityInput): boolean {
   return !!sa && !!sb && sa.prefix === sb.prefix && Math.abs(sa.number - sb.number) <= 2;
 }
 
+/**
+ * Frames this close belong to one press of the shutter: of 587 pairs within 200 ms the
+ * photographer delivered both once, of 983 within 500 ms six times.
+ */
+const BURST_GAP_MS = 500;
+function oneBurst(a: SimilarityInput, b: SimilarityInput): boolean {
+  const ta = a.exif?.captureTimeMs, tb = b.exif?.captureTimeMs;
+  // Cameras without fractions of a second give whole seconds; those prove no burst.
+  return Number.isFinite(ta) && Number.isFinite(tb) && Math.abs(ta! - tb!) <= BURST_GAP_MS && (ta! % 1000 !== 0 || tb! % 1000 !== 0);
+}
+
 function pair(a: SimilarityInput, b: SimilarityInput): SimilarityComparison | null {
   if ((a.intent ?? 'standard') !== (b.intent ?? 'standard') || a.intent === 'stack' || a.intent === 'creative') return null;
   if (!isValidSignature(a.signature) || !isValidSignature(b.signature) ||
@@ -452,9 +477,12 @@ function pair(a: SimilarityInput, b: SimilarityInput): SimilarityComparison | nu
   if (different > 36 && !nearby) return null;
   const comparison = compareSignatures(a.signature, b.signature);
   if (comparison.nearDuplicate || (comparison.similarScene && nearby)) return comparison;
-  if (!nearby || different > 96) return null;
+  const burst = oneBurst(a, b);
+  if (!nearby || (different > 96 && !burst)) return null;
   const aligned = compareAlignedSignatures(a.signature, b.signature);
-  return aligned.similarScene ? aligned : null;
+  if (aligned.similarScene) return aligned;
+  // Inside one burst players and camera move; the scene only has to stay recognizable.
+  return burst && Math.max(aligned.structure, comparison.structure) >= 0.7 ? { ...aligned, nearDuplicate: false } : null;
 }
 
 export function computeSimilarityGroups(items: SimilarityInput[]): Map<string, SimilarityAssignment> {

@@ -270,6 +270,18 @@ describe('local series without hash-only or transitive grouping', () => {
     expect(computeSimilarityGroups([first, second]).get('001')!.groupKind).toBe('burst');
     expect(computeSimilarityGroups([first, { ...second, exif: { captureTimeMs: 90000 } }]).get('001')!.duplicateGroupId).toBeUndefined();
   });
+  it('joins moving frames of one burst, but not whole-second times or longer gaps', () => {
+    // A figure moves by an eighth of the frame while the background stays.
+    const moving = (at: number) => readMetrics(pixels((x, y) => Math.abs(x - at) < 5 && Math.abs(y - 48) < 14 ? 210 :
+      85 + Math.sin(x / 9) * 24 + Math.cos(y / 8) * 30 + ((Math.floor(x / 16) + Math.floor(y / 16)) % 2) * 32), WIDTH, HEIGHT);
+    const pairOf = (ta: number, tb: number) => computeSimilarityGroups([input('001', moving(40), { exif: { captureTimeMs: ta } }),
+      input('002', moving(56), { exif: { captureTimeMs: tb } })]).get('001')!;
+    expect(pairOf(10140, 10280).groupKind).toBe('burst');
+    expect(pairOf(10000, 10000).duplicateGroupId).toBeUndefined();
+    expect(pairOf(10140, 11140).duplicateGroupId).toBeUndefined();
+    expect(computeSimilarityGroups([input('001', scene(), { exif: { captureTimeMs: 10140 } }),
+      input('002', readMetrics(pixels((x, y) => (x + y * 2) % 90 * 2.5), WIDTH, HEIGHT), { exif: { captureTimeMs: 10280 } })]).get('001')!.duplicateGroupId).toBeUndefined();
+  });
   it('filename sequence only supports grouping when spatial evidence agrees', () => {
     expect(computeSimilarityGroups([input('001', scene()), input('002', scene(10))]).get('001')!.groupKind).toBe('burst');
     expect(computeSimilarityGroups([input('001', scene()), input('999', scene(10))]).get('001')!.duplicateGroupId).toBeUndefined();

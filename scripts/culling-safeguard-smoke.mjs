@@ -18,15 +18,26 @@ try {
   await page.route('**/*', route => new URL(route.request().url()).origin === new URL(base).origin || !/^http/.test(route.request().url()) ? route.continue() : route.abort());
   await page.goto(base, { waitUntil: 'networkidle' });
   await page.getByRole('button', { name: 'Import 01', exact: true }).click();
-  const image = await page.evaluate(() => {
+  // Two frames of one series: a small figure moves, the scene stays.
+  const images = await page.evaluate(() => [300, 420].map(at => {
     const c = document.createElement('canvas'); c.width = 1600; c.height = 1200; const x = c.getContext('2d');
     x.fillStyle = '#ddd'; x.fillRect(0, 0, 1600, 1200); x.fillStyle = '#333';
     for (let i = 0; i < 1600; i += 100) for (let j = 0; j < 1200; j += 100) if ((i + j) % 200) x.fillRect(i, j, 100, 100);
+    x.fillStyle = '#c63'; x.fillRect(at, 500, 60, 160);
     return c.toDataURL('image/png').split(',')[1];
-  });
-  await page.locator('input[type=file]').first().setInputFiles([1, 2].map(n => ({ name: `LIMIT_${n}.png`, mimeType: 'image/png', buffer: Buffer.from(image, 'base64') })));
+  }));
+  await page.locator('input[type=file]').first().setInputFiles(images.map((image, n) => ({ name: `LIMIT_${n}.png`, mimeType: 'image/png', buffer: Buffer.from(image, 'base64') })));
   await page.getByRole('navigation', { name: 'Fronta fotek' }).waitFor();
   await page.getByRole('button', { name: 'Celá sada', exact: true }).click();
+  // One frame per series is the photographer's choice: off at first and reversible.
+  const single = page.getByRole('checkbox', { name: /Ze série nechat jeden snímek/ });
+  const extras = page.locator('.fm-grid-photos').getByText('Ze série zůstává jiný snímek'), idle = () => page.waitForFunction(() => !document.querySelector('#culling-genre').disabled);
+  await page.getByRole('checkbox', { name: 'Sbalit série (jeden reprezentant)' }).uncheck();
+  assert.equal(await single.isChecked(), false); assert.equal(await extras.count(), 0);
+  await single.check(); await extras.first().waitFor(); assert.equal(await extras.count(), 1);
+  assert.ok(await page.locator('.fm-grid-photos').getByText('Další snímek série').isVisible());
+  if (shot) await page.screenshot({ path: shot.replace(/(\.\w+)$/, '-series$1') });
+  await single.uncheck(); await extras.first().waitFor({ state: 'detached' }); await idle();
   const guard = page.getByTestId('culling-guard'), limit = guard.locator('select');
   await guard.waitFor();
   assert.match(await guard.innerText(), /obecné nastavení/); assert.equal(await limit.isDisabled(), true);
@@ -57,7 +68,7 @@ try {
   const again = page.getByRole('button', { name: 'Celá sada', exact: true });
   if (!await again.isVisible().catch(() => false)) {
     await page.getByRole('button', { name: 'Import 01', exact: true }).click();
-    await page.locator('input[type=file]').first().setInputFiles([1, 2].map(n => ({ name: `AGAIN_${n}.png`, mimeType: 'image/png', buffer: Buffer.from(image, 'base64') })));
+    await page.locator('input[type=file]').first().setInputFiles(images.map((image, n) => ({ name: `AGAIN_${n}.png`, mimeType: 'image/png', buffer: Buffer.from(image, 'base64') })));
   }
   await again.click();
   await page.getByText(/z toho 3 z 300 vydaných/).waitFor();

@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { CullingMetrics, CullingOutputTarget, CullingStrictnessLevel } from '../types';
+import type { CullingMetrics, CullingOutputTarget, CullingResult, CullingStrictnessLevel, UploadedFile } from '../types';
+import { applySimilarity } from '../services/cullingGroups';
+import type { CullingSession } from '../services/cullingSession';
 import {
   buildCullingResult,
   computeSimilarityGroups,
@@ -282,5 +284,65 @@ describe('automatic batch-adaptive strictness recommendation', () => {
     );
     expect(recommendCullingStrictness(mixedSet, 'full').level).toBe('balanced');
     expect(recommendCullingStrictness(mixedSet, 'full').reason).toBe('cull_strict_auto_balanced');
+  });
+});
+
+describe('focus behind the subject', () => {
+  const depth = (soft: number, sharp: number) => ({ version: 1 as const, edges: 400, softFront: soft, sharpFront: sharp, sharpEdges: 200, softEdges: soft });
+  const judge = (blur: number, soft: number, sharp: number, level: CullingStrictnessLevel = 'balanced', target: CullingOutputTarget = 'full',
+    intent: 'standard' | 'motion' = 'standard') => {
+    const metrics = { ...baseScene(), optics: makeOptics(blur, blur, { subjectTileCount: 0 }), depth: depth(soft, sharp) } as CullingMetrics;
+    return buildCullingResult({ metrics, aspectRatio: 1.5, source: 'image' }, 'sport', intent, target, level);
+  };
+
+  it('rejects soft outlines before a background that is not fully sharp either', () => {
+    const result = judge(0.7, 85, 15);
+    expect(result.decision).toBe('reject');
+    expect(result.reasons).toContain('cull_reason_focus_behind');
+    expect(result.reasons).not.toContain('cull_reason_optics_sharp');
+    expect(result.rejectionKind).toBe('technical');
+  });
+
+  it('keeps frames with a sharp place, few outlines, small delivery or intended motion', () => {
+    for (const result of [judge(0.4, 85, 15), judge(0.7, 60, 40), judge(0.7, 15, 1), judge(0.7, 85, 15, 'balanced', 'web'), judge(0.7, 85, 15, 'balanced', 'full', 'motion')])
+      expect(result.reasons).not.toContain('cull_reason_focus_behind');
+    expect(judge(0.7, 82, 18, 'conservative').reasons).not.toContain('cull_reason_focus_behind');
+    expect(judge(0.55, 77, 23, 'strict').reasons).toContain('cull_reason_focus_behind');
+  });
+});
+
+describe('one frame per series', () => {
+  const frame = (blur: number) => buildCullingResult({ metrics: { ...baseScene(), optics: makeOptics(blur, blur, { subjectTileCount: 0 }) } as CullingMetrics,
+    aspectRatio: 1.5, source: 'image' }, 'sport');
+  const run = async (results: Record<string, CullingResult>, order: string[], one: boolean) => {
+    const map = new Map(Object.entries(results)), files = Object.keys(results).map(id => ({ id, file: { name: id + '.jpg' } }) as UploadedFile);
+    const session = { verifyDuplicate: async () => false, group: async () => new Map(order.map((id, i) =>
+      [id, { duplicateGroupId: 's', isBestInGroup: i === 0, groupRank: i + 1, groupKind: 'burst', similarityToBest: 0.8 }])) } as unknown as CullingSession;
+    await applySimilarity(files, map, session, 'sport', 'full', 'balanced', undefined, undefined, one);
+    return map;
+  };
+
+  it('is off by default and otherwise leaves the best frame', async () => {
+    const set = { a: frame(0.5), b: frame(0.5), c: frame(0.5) };
+    expect([...(await run(set, ['a', 'b', 'c'], false)).values()].some(r => r.decision === 'reject')).toBe(false);
+    const one = await run(set, ['b', 'a', 'c'], true);
+    expect(one.get('b')!.decision).not.toBe('reject');
+    for (const id of ['a', 'c']) expect(one.get(id)).toMatchObject({ decision: 'reject', rejectionKind: 'series' });
+    // Turning the choice off again leaves no trace.
+    expect((await run(Object.fromEntries(one), ['b', 'a', 'c'], false)).get('a')!.decision).not.toBe('reject');
+  });
+
+  it('never loses the whole moment: a defective or hand-rejected best frame hands over', async () => {
+    const blurred = await run({ a: frame(2), b: frame(0.5), c: frame(0.5) }, ['a', 'b', 'c'], true);
+    expect(blurred.get('a')!.rejectionKind).toBe('technical');
+    expect(blurred.get('b')!.decision).not.toBe('reject');
+    const byHand = await run({ a: { ...frame(0.5), manualDecision: 'reject' }, b: frame(0.5), c: frame(0.5) }, ['a', 'b', 'c'], true);
+    expect(byHand.get('b')!.decision).not.toBe('reject'); expect(byHand.get('c')!.decision).toBe('reject');
+  });
+
+  it('respects the frame kept by hand', async () => {
+    const map = await run({ a: frame(0.5), b: frame(0.5), c: { ...frame(0.5), manualDecision: 'keep' } }, ['a', 'b', 'c'], true);
+    expect(map.get('c')!.reasons).not.toContain('cull_reason_series_extra');
+    expect(map.get('a')!.decision).toBe('reject'); expect(map.get('b')!.decision).toBe('reject');
   });
 });
