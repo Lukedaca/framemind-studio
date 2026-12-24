@@ -1,63 +1,10 @@
 # Unreleased
 
-Current Windows preview · [FrameMind Studio 0.2.3](0.2.3.md)
+Current Windows preview · [FrameMind Studio 0.2.4](0.2.4.md)
 
-## Po verzi 0.2.3 (nevydáno)
+## Po verzi 0.2.4 (nevydáno)
 
-**Nové vyvolání RAW zachová práci.** Každý tah retuše si ukládá masku, nástroj
-a nastavení. Po změně expozice nebo vyvážení bílé se tahy přepočítají na nový
-základ ve stejném pořadí a se stejným krytím, pixelový ořez se posune s obrazem.
-Celá změna je jeden krok historie, přepočet jde zastavit.
-
-JPEG z fotoaparátu a vyvolaný RAW mají jiný výřez. Studio proto jejich polohu
-ověřuje z obrazu. Na 11 snímcích CR2 ze dvou velikostí snímače (5616 × 3744
-a 6000 × 4000) vyšel u 10 posun 10 × 4 px, respektive 12 × 10 px, vždy shodně
-pro danou velikost. Zatmění Měsíce na černé obloze ověřit nešlo. V takovém
-případě se Studio zeptá, zda vyvolat bez retuše; odmítnutí nic nezmění.
-Jiné značky fotoaparátů ověřené nejsou. Vrstvy z verze 0.2.3 a starších nemají
-uložený postup: při shodném výřezu zůstanou v původních barvách, jinak se
-Studio zeptá.
-
-**HSL.** Ztmavení sytých barev už nespadne do černé. RGB (0, 0, 200) při
-světlosti −50 dává (0, 0, 170), dříve (0, 0, 0). Fotky s touto úpravou se
-po otevření vykreslí správně, tedy jinak než dřív.
-
-**Průhledné PNG** zůstane při importu bezztrátové a průhledné. Export do JPEG
-podkládá průhledná místa bílou. Neprůhledné obrázky se importují jako dosud.
-
-**Vyřazování neostrých fotek.** Rozhoduje jen rozmazání nejostřejšího místa v záběru.
-Na 26 zakázkách (5 515 fotek, 767 vydaných) klesl v režimu Auto počet vyřazených vydaných
-fotek ze 164 na 6. Celkem se vyřadí 79 místo 1 222 fotek. Nový **Limit chybných
-vyřazení** se naučí z vlastních starších zakázek. Postup a čísla:
-[Limit chybných vyřazení](../culling.md#limit-chybných-vyřazení).
-
-**Ostření za objektem** nově vyřazuje, když ani jinde není snímek plně ostrý.
-Na stejném archivu to v režimu Auto přidalo 87 vyřazených fotek, z toho 2 vydané;
-celkem 166, z toho 8 vydaných.
-
-**Neostrý hlavní objekt.** Studio najde hlavní objekt podle barvy a porovná ostrost jeho obrysů
-s okolím. Rozmazaného hráče před ostrou tribunou navrhne vyřadit. Na náhodných 2 058 fotkách
-archivu (Vyvážený, výstup 100 %) stoupl počet vyřazených ze 66 na 164, vydaných mezi nimi ze 4
-na 6 z 286. Bez modelu a bez rozpoznávání osob. Dříve vyhodnocené sady je potřeba změřit znovu.
-[Podrobnosti](../culling.md).
-
-**Ze série nechat jeden snímek** je nová volba, ve výchozím stavu vypnutá. Série
-se poznají i při pohybu do půl vteřiny. Na archivu by vyřadila o 789 fotek víc, ale
-u 79 vydaných by zůstal jiný snímek téže série. [Podrobnosti](../culling.md#jeden-snímek-ze-série).
-
-**Přidání objektu.** Nový nástroj **Přidat** v retuši vezme objekt z téže nebo jiné fotky v sadě.
-Kolem objektu stačí nakreslit rámeček, obrys najde vlastní výpočet podle barvy, hran a ostrosti.
-Bez modelu a bez internetu. Chybějící část se doplní tahem, přebytečná ubere tahem s Alt.
-Objekt se na místě posouvá, zvětšuje a otáčí. Studio srovná světlo, barvu, ostrost a zrno
-s okolím a přenese stín, pokud ho na jednolité zemi najde. Výsledek je samostatná vrstva
-a přežije nové vyvolání RAW. Před davem nebo na pozadí stejné barvy obrys obvykle potřebuje
-pár oprav tahem. Věc, která na žádné fotce není, Studio vytvořit neumí.
-Zkoušeno na 14 objektech z 6 sportovních fotek, jiné žánry zkoušené nejsou.
-
-**Rozložení editoru.** Fotka má víc místa: postup práce je v úzké liště vlevo a nástroje retuše
-u hrany plátna mají ikonu i název. Všechny úpravy jsou v jednom panelu s hledáním podle názvu,
-složené oddíly si pamatují stav. **Ukázat upravená místa** označí, kam retuš sáhla a jak velkou
-část fotky změnila. Výběr lasem má nastavitelnou měkkost okraje.
+Zatím žádné změny.
 
 Kontroly: `node scripts/culling-safeguard-smoke.mjs`, `node scripts/editor-pixel-audit.mjs`,
 `node scripts/insert-object-smoke.mjs` a `node scripts/raw-redevelop-smoke.mjs [soubor.CR2]`.

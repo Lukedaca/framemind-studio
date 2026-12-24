@@ -90,6 +90,25 @@ try {
   await capture('edit');
   await page.getByRole('button', { name: 'Retuš 04', exact: true }).click();
   await page.getByRole('heading', { name: 'Retuš štětcem', exact: true }).waitFor(); await capture('retouch');
+  // The Add tool with the boutonniere of the public wedding sample framed (1024 x 1024).
+  await page.getByRole('radio', { name: 'Přidat', exact: true }).click();
+  await page.locator('.insert-sources').getByRole('radio', { name: /^UKAZKA_WEDDING/ }).click();
+  await page.locator('[data-testid=object-picker][data-stage=frame]').waitFor();
+  const box = await page.getByTestId('object-picker').boundingBox();
+  const scale = Math.min(box.width, box.height) / 1024 * 0.96;
+  const at = (x, y) => [box.x + box.width / 2 + (x - 512) * scale, box.y + box.height / 2 + (y - 512) * scale];
+  await page.mouse.move(...at(668, 595)); await page.mouse.down(); await page.mouse.move(...at(830, 768), { steps: 6 }); await page.mouse.up();
+  await page.locator('[data-testid=object-picker][data-stage=ready]').waitFor({ timeout: 30000 });
+  // The outline also takes a piece of the tie and shirt; remove it with Alt + stroke like a user would.
+  for (const [from, to] of [[[545, 265], [512, 440]], [[625, 300], [585, 355]], [[520, 575], [492, 660]], [[590, 650], [560, 705]]]) {
+    await page.keyboard.down('Alt');
+    await page.mouse.move(...from); await page.mouse.down(); await page.mouse.move(...to, { steps: 8 }); await page.mouse.up();
+    await page.keyboard.up('Alt');
+    await page.waitForTimeout(150);
+    await page.locator('[data-testid=object-picker][data-stage=ready]').waitFor({ timeout: 30000 });
+  }
+  await capture('insert');
+  await page.getByRole('button', { name: 'Zavřít', exact: true }).click();
   await page.getByRole('button', { name: 'Export 05', exact: true }).click();
   await page.getByRole('radio', { name: 'PNG', exact: true }).waitFor(); await capture('export');
   assert.deepEqual(errors, []);

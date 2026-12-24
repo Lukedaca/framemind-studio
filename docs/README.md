@@ -1,12 +1,12 @@
 # FrameMind Studio documentation
 
-[FrameMind Studio 0.2.3 for Windows x64](https://github.com/Lukedaca/framemind-studio/releases/tag/v0.2.3) is the current unsigned development preview (303 MB).
-[Release notes and SHA-256](releases/0.2.3.md) · [Interface screenshots](../demo-screenshots/README.md)
+[FrameMind Studio 0.2.4 for Windows x64](https://github.com/Lukedaca/framemind-studio/releases/tag/v0.2.4) is the current unsigned development preview (303 MB).
+[Release notes and SHA-256](releases/0.2.4.md) · [Interface screenshots](../demo-screenshots/README.md)
 
 Import photos from Overview and review uncertain frames and suggested rejects.
 
 Director groups related photos for review. The editor adds local RAW development,
-darkroom adjustments, retouch layers and batch delivery profiles. Technical culling
+darkroom adjustments, retouch layers, objects added from other photos and batch delivery profiles. Technical culling
 uses `local-2.0` and embedded RAW previews. Check rejected frames manually.
 
 Release 0.1.8 added batch-adaptive culling strictness (`Auto` / Conservative / Balanced / Strict),
@@ -21,6 +21,7 @@ and darkroom UI polish. See [release 0.1.8](releases/0.1.8.md) and [previous rel
 - [Editor audit and reproducible pixel measurements for 0.2.3 (Czech)](editor-engine-audit.md)
 - [Proposed non-destructive image processing pipeline (Czech)](editor-engine-design.md)
 - [Local culling: measurement, automatic selection, comparison and shortcuts (Czech)](culling.md)
+- [Release 0.2.4: adding objects, new editor layout, fewer wrong rejections (Czech)](releases/0.2.4.md)
 - [Release 0.2.0 – Director, RAW development and retouch layers](releases/0.2.0.md)
 - [Release 0.1.9: fully local, no models, automatic selection](releases/0.1.9.md)
 - [Release 0.1.8: adaptive strictness, optical defect rejection and darkroom UX](releases/0.1.8.md)

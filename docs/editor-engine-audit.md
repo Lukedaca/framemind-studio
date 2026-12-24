@@ -10,7 +10,7 @@ kopii. Nové vyvolání po potvrzení odstraní z aktivního stavu retuš a pixe
 ořez. Návrat přes historii vrátí i staré vyvolání. Fotograf tak nemůže
 jednoduše spojit původní retuš s novým vyvážením bílé.
 
-> **Stav po auditu, 24. 12. 2026.** Ve zdrojovém kódu po verzi 0.2.3 je opravené
+> **Stav po auditu, 24. 12. 2026.** Ve verzi 0.2.4 je opravené
 > nové vyvolání RAW, průhlednost PNG při importu a výpočet HSL mimo rozsah.
 > Text níže popisuje verzi 0.2.3. Přesnost 16 bitů a rozdíl prostorových filtrů
 > mezi zmenšeným náhledem a plným exportem zůstávají otevřené.
