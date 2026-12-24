@@ -14,7 +14,7 @@ export function auditQueue<T extends Pick<UploadedFile, 'id' | 'culling'>>(
     } else if (getEffectiveDecision(result) === 'review') {
       uncertain.push(file);
     } else if (result.decision === 'reject') {
-      (result.rejectionKind === 'redundant' ? duplicates : rejects).push(file);
+      (result.rejectionKind === 'technical' ? rejects : duplicates).push(file);
     }
   }
   return [...failed, ...uncertain, ...rejects, ...duplicates];

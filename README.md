@@ -157,7 +157,8 @@ z telefonu i vložený náhled RAW libovolné značky; značková metadata ostř
 Rozmazání hran měří v pixelech na mřížce výřezů 128 × 128 px přes celý záběr
 (12 podél delší strany) pro zvolený výstup (100 % / tisk A4 / web).
 Z obrysů předmětů pozná, když ostření skončilo za hlavním objektem: obrys nese
-neostrost předmětu v popředí. Takový snímek jde ke kontrole, nikdy k vyřazení. Přidává automatickou přísnost (**Auto / Opatrný / Vyvážený / Přísný**),
+neostrost předmětu v popředí. Takový snímek jde ke kontrole; když ani jinde není plně ostrý,
+navrhne ho Studio vyřadit (ve zdrojovém kódu po verzi 0.2.3). Přidává automatickou přísnost (**Auto / Opatrný / Vyvážený / Přísný**),
 vyhodnocení směrového pohybového rozmazání, silného back-focusu i optické porovnání sérií,
 filtr fronty a EXIF proužek ve výběru fotku po fotce, 1:1 lupu na motiv (`Z`), mapu ostrosti (`M`),
 porovnání série (`C`) a čistý kontaktní arch celé sady.

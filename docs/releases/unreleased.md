@@ -31,6 +31,14 @@ fotek ze 164 na 6. Celkem se vyřadí 79 místo 1 222 fotek. Nový **Limit chybn
 vyřazení** se naučí z vlastních starších zakázek. Postup a čísla:
 [Limit chybných vyřazení](../culling.md#limit-chybných-vyřazení).
 
+**Ostření za objektem** nově vyřazuje, když ani jinde není snímek plně ostrý.
+Na stejném archivu to v režimu Auto přidalo 87 vyřazených fotek, z toho 2 vydané;
+celkem 166, z toho 8 vydaných.
+
+**Ze série nechat jeden snímek** je nová volba, ve výchozím stavu vypnutá. Série
+se poznají i při pohybu do půl vteřiny. Na archivu by vyřadila o 789 fotek víc, ale
+u 79 vydaných by zůstal jiný snímek téže série. [Podrobnosti](../culling.md#jeden-snímek-ze-série).
+
 Kontroly: `node scripts/culling-safeguard-smoke.mjs`, `node scripts/editor-pixel-audit.mjs`
 a `node scripts/raw-redevelop-smoke.mjs [soubor.CR2]`.
 

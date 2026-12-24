@@ -121,6 +121,21 @@ pro dekódované porovnání, zůstane ke kontrole. RAW data se tím nevyvoláva
 Náhled a označený motiv navíc používají detail ve dvou měřítkách s korekcí šumu;
 rozpor přidá důvod ke kontrole, nikdy sám nezpůsobí vyřazení.
 
+## Jeden snímek ze série
+
+Volba **Ze série nechat jeden snímek** v režimu Celá sada je ve výchozím stavu vypnutá.
+Po zapnutí zůstane ze série snímek s nejvyšším technickým skóre a ostatní Studio navrhne
+vyřadit s důvodem „Ze série zůstává jiný snímek“. Snímek s technickou vadou ani ručně
+vyřazený sérii nezastupuje. Fotka ponechaná klávesou K má přednost. Vypnutí volby návrhy vrátí.
+
+Do série patří podobné záběry blízko sebe a nově i snímky do půl vteřiny od sebe,
+na kterých se hráči nebo fotoaparát pohnuli. Čas bez zlomků vteřiny k tomu nestačí.
+
+Na archivu by volba zvedla počet vyřazených ze 166 na 955 z 5 515. Zároveň by místo
+79 vydaných fotek zůstal jiný snímek téže série: dva snímky vzdálené 0,14 s mají míč
+i souboj jinde a technické skóre nepozná, který okamžik fotograf chce. Hodí se proto
+hlavně pro statické záběry a rychlé třídění.
+
 ## Opakovaný běh
 
 Běh lze zastavit. Při dalším spuštění ve stejné relaci se hotová měření totožných
@@ -146,10 +161,22 @@ Ručně označené oblasti mají přednost. Ověřené totožné kopie lze také
 
 **Ostření za objektem.** Obrys předmětu nese neostrost toho, co stojí vpředu. Když je
 většina obrysů měkká a textura vedle nich ostrá, ostření nejspíš skončilo za hlavním
-objektem (reklama, síť, divák v popředí). Takový snímek jde ke kontrole, nikdy
-k vyřazení. Na sportovní zakázce se 447 snímky to označilo 7 snímků, z toho 5 ručně
-označených back-focusů a žádný vydaný; u 22 dalších zakázek by šlo ke kontrole
-9 z 681 vydaných fotek.
+objektem (reklama, síť, divák v popředí). Od podílu 90 % jde snímek ke kontrole.
+K vyřazení ho Studio navrhne, jen když zároveň ani jinde není plně ostrý:
+
+| Přísnost | Podíl měkkých obrysů | Rozmazání záběru | Vyřazeno | Z toho vydaných |
+|---|---|---|---|---|
+| Opatrný | 85 % | 0,6 px | 43 | 1 |
+| Vyvážený | 80 % | 0,6 px | 87 | 2 |
+| Přísný | 75 % | 0,5 px | 194 | 13 |
+
+Měřeno na 26 zakázkách jednoho fotografa (5 515 fotek, 767 vydaných, tedy 14 %).
+S hranicemi zvolenými vždy na 25 zakázkách a použitými na zbylé vyšlo 94 vyřazených,
+z toho 5 vydaných. Limit chybných vyřazení se na toto pravidlo nevztahuje.
+
+**Co samo nevyřazuje.** Přepaly, utopené stíny, nízký kontrast a šum zůstávají důvodem
+ke kontrole. Mezi 100 nejhoršími fotkami archivu podle každého z těchto měření bylo
+5 až 28 vydaných, náhodou by jich bylo 14. Vyřadí se jen prázdný nebo úplně zničený snímek.
 
 **Tmavá a přepálená scéna.** Malý světlý objekt na černém pozadí (Měsíc, hvězdy)
 ani malý tmavý objekt v přepáleném nebe (pták) se nevyřadí kvůli expozici.
@@ -258,6 +285,11 @@ Celé Studio běží bez modelů a bez připojení k internetu. [Připojení a d
   vyřazovalo vydané fotky stejně často jako ostatní.
 - Auto už samo nevolí Přísný.
 - Limit chybných vyřazení naučený z vlastních zakázek.
+- Ostření za objektem vyřazuje, když ani jinde není snímek plně ostrý.
+- Volba **Ze série nechat jeden snímek** a spolehlivější hledání sérií.
+
+Auto, výstup 100 %, 26 zakázek: 166 vyřazených z 5 515 (3,0 %), z toho 8 ze 767
+vydaných (1,0 %). Bez ostření za objektem to bylo 79 a 6.
 
 ## Změny — 5. prosince 2026: bez modelu, ostření za objektem a automatický výběr
 

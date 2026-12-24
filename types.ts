@@ -246,7 +246,9 @@ export interface CullingResult {
   focusComparisonVerified?: boolean;
   relativeFocusSharpness?: number;
   referenceFocusSharpness?: number;
-  rejectionKind?: 'technical' | 'redundant';
+  rejectionKind?: 'technical' | 'redundant' | 'series';
+  /** The photographer keeps one frame per series and another one stays. */
+  seriesExtra?: boolean;
   /** Ve výběru podle osobního profilu fotografa: skóre a kritéria, která rozhodla. Nikdy nemění verdikt. */
   eyePick?: { score: number; why: string[] };
   duplicateVerified?: boolean;
