@@ -88,6 +88,9 @@ node scripts/culling-focus-smoke.mjs
 `node scripts/culling-safeguard-smoke.mjs` uses the same server and checks learning
 from an archive.
 
+`node scripts/insert-object-smoke.mjs` starts its own server and checks adding an
+object from another photo: outline, placement, layer, Undo and restart.
+
 For automatic measurements and editor handoff, run
 `node scripts/culling-automatic-smoke.mjs <sharp-image> <known-blurred-image>`.
 Use public or synthetic fixtures from unrelated scenes: two identical sharp

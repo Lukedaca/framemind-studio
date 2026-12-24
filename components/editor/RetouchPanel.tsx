@@ -159,7 +159,7 @@ const RetouchPanel: React.FC<RetouchPanelProps> = (props) => {
 
       <PanelSection title={t.retouch_controls}>
         <p className="text-[12px] leading-relaxed text-ink-300">{tool === 'insert' ? t.insert_shortcuts : t.retouch_shortcuts}</p>
-        <p className="text-[12px] leading-relaxed text-ink-300">{t.retouch_privacy}</p>
+        <p className="text-[12px] leading-relaxed text-ink-300">{tool === 'insert' ? t.insert_privacy : t.retouch_privacy}</p>
       </PanelSection>
     </div>
   );

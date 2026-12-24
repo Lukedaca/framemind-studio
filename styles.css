@@ -789,6 +789,7 @@ main :is(.rounded-2xl,.rounded-3xl,.rounded-xl),.fm-panel button { border-radius
 @media(max-width:1023px) {
   .workbench>div:has(.tool-dock) { flex-direction:row }
   .workbench .fm-panel { width:290px }
+  .workbench>div:has(.tool-dock) .fm-panel { max-height:none; border-top:0 }
 }
 .fm-seg > button.is-active:not(:disabled) { background:#294367;color:#e5f0ff;box-shadow:none }
 .filmstrip { display:flex; align-items:center; gap:8px; flex-shrink:0; height:var(--thumb); padding:0 12px; overflow-x:auto; background:#141517; border-top:1px solid #343538 }
