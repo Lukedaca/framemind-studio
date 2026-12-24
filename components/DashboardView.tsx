@@ -36,9 +36,7 @@ const DashboardView = ({ onNavigate, files, ...upload }: DashboardViewProps) => 
         {cover ? <section className="studio-set">
           <div className="studio-contact">
             <img src={cover.previewUrl} alt={cover.file.name} />
-            {files.length > 1 && <div aria-hidden>
-              {files.slice(0, 4).filter(f => f !== cover).slice(0, 3).map(f => <img key={f.id} src={f.previewUrl} alt="" />)}
-            </div>}
+            {files.slice(0, 5).filter(f => f !== cover).slice(0, 4).map(f => <img key={f.id} src={f.previewUrl} alt="" aria-hidden />)}
           </div>
           <div className="p-5">
             <div className="flex flex-wrap items-baseline justify-between gap-2">

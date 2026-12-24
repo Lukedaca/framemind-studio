@@ -3,16 +3,19 @@ import CanvasViewport, { type CanvasViewportHandle, type RetouchTool } from './e
 import { sampleRetouch, type SampleStroke, type SamplePatch } from '../services/sampleRetouch';
 import AdjustPanel from './editor/AdjustPanel';
 import { ProofButton } from './ProofWindow';
-import DarkroomPanel from './editor/DarkroomPanel';
+import ToolDock from './editor/ToolDock';
 import DeliveryPanel from './editor/DeliveryPanel';
 import { matchTone, sampleTone } from '../utils/darkroom';
 import { developRaw, type RawRecipe } from '../services/rawDevelop';
-import { storePatch,storeMask,withOp,flatten,thinMask,type RetouchParams } from '../services/retouchStack';
+import { storePatch,storeMask,withOp,flatten,thinMask,changedAreas,type RetouchParams } from '../services/retouchStack';
 import { mapCrop, matchGeometry, replayRetouch } from '../services/redevelop';
 import { isIdentity } from '../utils/registerImage';
 import type { RetouchLayer } from '../types';
 import { deliveryEdits, sheet, type Delivery } from '../utils/delivery';
 import RetouchPanel from './editor/RetouchPanel';
+import ObjectPicker from './editor/ObjectPicker';
+import { loadSprite, naturalScale, renderInsert, startPlace, type InsertPatch, type LoadedSprite } from '../services/insertObject';
+import type { ObjectPlacement, ObjectSprite } from '../types';
 import RetouchVariants, { type RetouchVariant } from './editor/RetouchVariants';
 import ExportPanel, { type ExportOptions } from './editor/ExportPanel';
 import { Segmented } from './editor/ui';
@@ -155,7 +158,6 @@ const EditorView: React.FC<EditorViewProps> = (props) => {
     }
   }, [brushSize, brushHardness, retouchStrength]);
   const [retouching, setRetouching] = useState(false);
-  const [lastRunMs, setLastRunMs] = useState<number | null>(null);
   const [retouchContext, setRetouchContext] = useState<InpaintContext>(() => {
     try {
       const saved = localStorage.getItem(CONTEXT_KEY);
@@ -186,6 +188,10 @@ const EditorView: React.FC<EditorViewProps> = (props) => {
   const encodedKeyRef = useRef<string | null>(null);
   const encodingRef = useRef<{ key: string; promise: Promise<string | null> } | null>(null);
 
+  const [feather, setFeather] = useState(0);
+  const [showChanges, setShowChanges] = useState(false);
+  const [changes, setChanges] = useState<{ map: HTMLCanvasElement; share: number } | null>(null);
+
   const viewportRef = useRef<CanvasViewportHandle>(null);
   const filesRef = useRef(files);
   filesRef.current = files;
@@ -197,6 +203,20 @@ const EditorView: React.FC<EditorViewProps> = (props) => {
   const savingRef = useRef(false);
   savingRef.current = savingRetouch;
   const activeFile = useMemo(() => files.find((f) => f.id === activeFileId), [files, activeFileId]);
+  const layers = activeFile?.retouchStack?.layers;
+  useEffect(() => {
+    setChanges(null);
+    if (!showChanges || mode !== 'retouch' || !layers?.length || !activeFile) return;
+    let cancelled = false;
+    (async () => {
+      const base = await createImageBitmap(activeFile.retouchStack!.base);
+      const { width, height } = base;
+      base.close();
+      const result = await changedAreas(layers, width, height);
+      if (!cancelled) setChanges(result);
+    })().catch((e) => console.error('Edited areas could not be shown:', e));
+    return () => { cancelled = true; };
+  }, [showChanges, mode, layers, activeFile?.id]);
   const [linesOnly,setLinesOnly]=useState(false);
   const [perspective,setPerspective]=useState(0);
   const manualEdits = (activeFileId && draftEdits?.[activeFileId]) || activeFile?.edits || INITIAL_EDITS;
@@ -354,13 +374,12 @@ const EditorView: React.FC<EditorViewProps> = (props) => {
       viewport.getSourceCanvas() === attempt.source;
   }, []);
 
-  const applyRetouchPatch = useCallback((attempt: RetouchAttempt, patch: InpaintPatch | SamplePatch, mask: Promise<Blob | null>, params: RetouchParams) => {
+  const applyRetouchPatch = useCallback((attempt: RetouchAttempt, patch: InpaintPatch | SamplePatch | InsertPatch, mask: Promise<Blob | null>, params: RetouchParams) => {
     try {
       const viewport = viewportRef.current;
       if (!viewport || !isRetouchCurrent(attempt)) return;
       const version = viewport.applyPatch(attempt.source, patch.layer, patch.x, patch.y);
       if (version < 0) return;
-      setLastRunMs(patch.ms);
       currentVersionRef.current = version;
       workingCanvasRef.current = attempt.source;
       saveRetouched(attempt.fileId, attempt.name, attempt.type, withOp(storePatch(patch.layer,patch.x,patch.y),mask,params,{width:attempt.source.width,height:attempt.source.height}));
@@ -412,7 +431,7 @@ const EditorView: React.FC<EditorViewProps> = (props) => {
         mask=refined;
       }
       const prepared = prepareInpaintMask(source, mask);
-      const hardness = fromLasso ? 1 : brushHardness / 100, strength = retouchStrength / 100;
+      const hardness = fromLasso ? (feather > 0 ? 0.5 : 1) : brushHardness / 100, strength = retouchStrength / 100;
       const params = (context: InpaintContext): RetouchParams => ({ tool: 'fill', hardness, strength, context, harmonize });
       const cropKeys = new Set<string>();
       const choices: InpaintContext[] = compareVariants ? ['auto', 'detail', 'wide'] : [retouchContext];
@@ -451,7 +470,7 @@ const EditorView: React.FC<EditorViewProps> = (props) => {
         setVariantProgress(null);
       }
     }
-  }, [linesOnly,cs,perspective,activeFile, retouchTool, retouchBusy, compareVariants, retouchContext, harmonize, isRetouchCurrent, applyRetouchPatch, addNotification, t, brushHardness, retouchStrength]);
+  }, [linesOnly,cs,perspective,feather,activeFile, retouchTool, retouchBusy, compareVariants, retouchContext, harmonize, isRetouchCurrent, applyRetouchPatch, addNotification, t, brushHardness, retouchStrength]);
 
   // Laso: fotka se „přečte" (rozloží na dílky) jednou na každou verzi obsahu.
   const ensureEncoded = useCallback(async () => {
@@ -512,8 +531,23 @@ const EditorView: React.FC<EditorViewProps> = (props) => {
       ctx.globalCompositeOperation = obj.subtract ? 'destination-out' : 'source-over';
       ctx.drawImage(renderSegmentMask(obj.candidates[obj.level], mask.width, mask.height), 0, 0);
     }
-    vp.setMask(selection);
-  }, [lassoObjects, retouchTool]);
+    // Měkkost je v pixelech fotky, maska má vlastní měřítko. Přechod musí ležet
+    // vně výběru: uvnitř by pod výplní prosvítal zbytek odstraňovaného objektu.
+    const width = vp.getImageSize()?.width ?? mask.width;
+    if (feather > 0) {
+      const soft = document.createElement('canvas');
+      soft.width = mask.width;
+      soft.height = mask.height;
+      const softCtx = soft.getContext('2d')!;
+      softCtx.filter = `blur(${feather * mask.width / width / 2}px)`;
+      softCtx.drawImage(selection, 0, 0);
+      softCtx.filter = 'none';
+      softCtx.globalCompositeOperation = 'lighter';
+      softCtx.drawImage(soft, 0, 0);
+      softCtx.drawImage(soft, 0, 0);
+      vp.setMask(soft);
+    } else vp.setMask(selection);
+  }, [lassoObjects, retouchTool, feather]);
 
   const onLassoClick = useCallback(async (point: { x: number; y: number }, subtract: boolean) => {
     if (lassoBusyRef.current || retouchBusy) return;
@@ -541,10 +575,88 @@ const EditorView: React.FC<EditorViewProps> = (props) => {
     setLassoObjects([]);
   };
 
+  // --- Přidání objektu ---
+  const [picking, setPicking] = useState(false);
+  const [insertSource, setInsertSource] = useState<string | null>(null);
+  const [insertObject, setInsertObject] = useState<LoadedSprite | null>(null);
+  const [place, setPlace] = useState<ObjectPlacement | null>(null);
+  const [insertPreview, setInsertPreview] = useState<(InsertPatch & { place: ObjectPlacement }) | null>(null);
+  const inserting = mode === 'retouch' && retouchTool === 'insert';
+  const floating = useMemo(() => (inserting && insertObject && place ? { sprite: insertObject.sprite, place, preview: insertPreview } : null),
+    [inserting, insertObject, place, insertPreview]);
+
+  const discardInsert = useCallback(() => {
+    setPicking(false);
+    setInsertObject(null);
+    setPlace(null);
+    setInsertPreview(null);
+  }, []);
+  // Uvolnit bitmapy a vrstvy, které už nikdo nekreslí.
+  useEffect(() => () => { insertObject?.image.close(); insertObject?.shadow?.close(); }, [insertObject]);
+  useEffect(() => () => { if (insertPreview) releaseRetouchLayer(insertPreview); }, [insertPreview]);
+  useEffect(() => { discardInsert(); setInsertSource(null); }, [activeFile?.id, mode, discardInsert]);
+
+  // Přesný vzhled (světlo, ostrost, zrno) se dopočítá, jakmile se objekt zastaví.
+  useEffect(() => {
+    if (!inserting || !insertObject || !place) return;
+    const timer = setTimeout(() => {
+      const source = viewportRef.current?.getSourceCanvas();
+      const patch = source && renderInsert(source, insertObject, place);
+      setInsertPreview(patch ? { ...patch, place } : null);
+    }, 50);
+    return () => clearTimeout(timer);
+  }, [inserting, insertObject, place]);
+
+  const loadInsertSource = async (id: string) => {
+    if (id === activeFile?.id) {
+      const source = viewportRef.current?.getSourceCanvas();
+      if (!source) throw new Error('PHOTO_NOT_READY');
+      return source;
+    }
+    const file = filesRef.current.find(f => f.id === id);
+    if (!file) throw new Error('PHOTO_NOT_FOUND');
+    const bitmap = await createImageBitmap(file.file);
+    const canvas = document.createElement('canvas');
+    canvas.width = bitmap.width;
+    canvas.height = bitmap.height;
+    canvas.getContext('2d')!.drawImage(bitmap, 0, 0);
+    bitmap.close();
+    return canvas;
+  };
+  const insertFailed = (error: unknown) => {
+    console.error('Adding an object failed:', error);
+    addNotification(t.retouch_failed, 'error');
+  };
+  const pickObject = async (sprite: ObjectSprite) => {
+    try {
+      const size = viewportRef.current?.getImageSize();
+      if (!size) return;
+      setInsertObject(await loadSprite(sprite));
+      setPlace(startPlace(sprite, size, sprite.sourceId === activeFile?.id));
+      setPicking(false);
+    } catch (error) { insertFailed(error); }
+  };
+  const applyInsert = () => {
+    const vp = viewportRef.current, source = vp?.getSourceCanvas();
+    if (!activeFile || !vp || !source || !insertObject || !place || retouchBusy || savingRef.current) return;
+    const patch = renderInsert(source, insertObject, place);
+    if (!patch) { addNotification(t.insert_outside, 'info'); return; }
+    baseUrlRef.current = activeFile.previewUrl;
+    // Vrstva masku nepotřebuje: co přidat a kam, nese sám postup.
+    const mask = document.createElement('canvas');
+    mask.width = mask.height = 1;
+    applyRetouchPatch({
+      request: ++retouchRequestRef.current, scope: retouchScopeRef.current, source, version: vp.getContentVersion(),
+      fileId: activeFile.id, name: activeFile.file.name, type: outputType(activeFile.file),
+    }, patch, storeMask(mask), { tool: 'insert', sprite: insertObject.sprite, place, strength: 1 });
+    discardInsert();
+  };
+
   const changeRetouchTool = (tool: Exclude<RetouchTool, 'none'>) => {
     // Výběr z lasa zůstane v masce — štětcem se dá doladit a puštěním tahu odstranit.
     setLassoObjects([]);
-    if (tool === 'clone' || tool === 'heal') viewportRef.current?.clearMask();
+    if (tool === 'clone' || tool === 'heal' || tool === 'insert') viewportRef.current?.clearMask();
+    setPicking(tool === 'insert' && !insertObject);
     setRetouchTool(tool);
   };
 
@@ -816,7 +928,7 @@ const EditorView: React.FC<EditorViewProps> = (props) => {
   return (
     <div style={{'--panel':panel+'px','--thumb':thumb+'px'} as React.CSSProperties} className={'workbench flex h-full flex-1 flex-col overflow-hidden'+(clean?' clean':'')}>
       {/* Horní lišta */}
-      <header className="relative z-20 flex h-14 flex-shrink-0 items-center gap-3 border-b border-hairline bg-ink-950/80 px-3 backdrop-blur-xl sm:px-5">
+      <header className="relative z-20 flex h-12 flex-shrink-0 items-center gap-3 border-b border-hairline bg-ink-950/80 px-3 backdrop-blur-xl sm:px-5">
         <button onClick={props.onToggleSidebar} className="fm-icon-btn lg:hidden" aria-label="Menu">
           <svg viewBox="0 0 20 20" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="M3 6h14M3 10h14M3 14h14" strokeLinecap="round" /></svg>
         </button>
@@ -830,7 +942,8 @@ const EditorView: React.FC<EditorViewProps> = (props) => {
             {storageStatus === 'error' && <button onClick={retryStorage} className="ml-2 underline">{t.storage_retry}</button>}
           </p>
         </div>
-        <div className="flex-1 md:flex-none">
+        {/* Na úzkém okně je menu schované, proto tu kroky zůstávají po ruce. */}
+        <div className="flex-1 md:flex-none lg:hidden">
           <Segmented<Mode>
             value={mode}
             // Přes navigaci, ať s režimem drží krok i zvýraznění v postranním panelu.
@@ -845,7 +958,9 @@ const EditorView: React.FC<EditorViewProps> = (props) => {
         <div className="flex flex-1 items-center justify-end gap-1">
           <ProofButton src={viewportSrc} cs={cs} fail={()=>addNotification(t.msg_error,'error')}/>
           <details className="relative">
-            <summary className="fm-icon-btn cursor-pointer" aria-label={cs?'Rozložení':'Layout'}>☷</summary>
+            <summary className="fm-icon-btn cursor-pointer" aria-label={cs?'Rozložení':'Layout'}>
+              <svg viewBox="0 0 20 20" className="h-[18px] w-[18px]" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden><rect x="3" y="4" width="14" height="12" rx="2" /><path d="M12 4v12" /></svg>
+            </summary>
             <div className="lab absolute top-10 right-0 bg-surface w-52">
               <label>{cs?'Šířka panelu':'Panel width'} {panel}
                 <input type="range" min={280} max={430} step={10} value={panel} onChange={e=>{setPanel(+e.target.value);localStorage.setItem('fm.panel',e.target.value);}}/></label>
@@ -853,7 +968,9 @@ const EditorView: React.FC<EditorViewProps> = (props) => {
                 <input type="range" min={60} max={150} step={10} value={thumb} onChange={e=>{setThumb(+e.target.value);localStorage.setItem('fm.thumb',e.target.value);}}/></label>
             </div>
           </details>
-          <button className="fm-icon-btn" onClick={()=>setClean(true)} title={cs?'Celá plocha (F)':'Clean view (F)'}>⛶</button>
+          <button className="fm-icon-btn" onClick={()=>setClean(true)} title={cs?'Celá plocha (F)':'Clean view (F)'}>
+            <svg viewBox="0 0 20 20" className="h-[18px] w-[18px]" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M7 3.500H3.500V7M13 3.500h3.500V7M7 16.500H3.500V13M13 16.500h3.500V13" /></svg>
+          </button>
           <button onClick={undo} disabled={history.past.length === 0 || retouchBusy || savingRetouch} className="fm-icon-btn" title={`${t.retouch_undo} (Ctrl+Z)`}>
             <svg viewBox="0 0 20 20" className="h-[18px] w-[18px]" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="M7.5 5 3.5 9l4 4M4 9h8a4.5 4.5 0 0 1 0 9h-2" strokeLinecap="round" strokeLinejoin="round" /></svg>
           </button>
@@ -877,13 +994,7 @@ const EditorView: React.FC<EditorViewProps> = (props) => {
       </header>
 
       <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
-        <div className="toolrail">
-          {(['base-edit','retouch','export'] as const).map((action,i)=><button key={action}
-            disabled={retouchBusy || savingRetouch || !!busyLabel}
-            title={[t.pipeline_step_edit,t.pipeline_step_retouch,t.pipeline_step_export][i]}
-            aria-pressed={mode===['adjust','retouch','export'][i]}
-            onClick={()=>props.onNavigate({view:'editor',action})}>{['◐','✎','↗'][i]}</button>)}
-        </div>
+        {mode === 'retouch' && <ToolDock value={retouchTool} onChange={changeRetouchTool} disabled={retouchBusy || savingRetouch || !!busyLabel} />}
         <main className="fm-stage relative isolate min-h-[45vh] flex-1 overflow-hidden">
           <CanvasViewport
             ref={viewportRef}
@@ -894,7 +1005,13 @@ const EditorView: React.FC<EditorViewProps> = (props) => {
             onStrokeEnd={sample => runRetouch(false, sample)}
             onLassoClick={onLassoClick}
             processing={retouchBusy || savingRetouch}
+            overlay={isComparing ? null : changes?.map}
+            floating={isComparing ? null : floating}
+            onPlace={setPlace}
           />
+          {inserting && picking && !isComparing && (
+            <ObjectPicker sourceId={insertSource ?? activeFile.id} loadSource={loadInsertSource} onPick={pickObject} onClose={() => setPicking(false)} onError={insertFailed} />
+          )}
           {isComparing && <span className="fm-chip is-active pointer-events-none absolute left-1/2 top-4 -translate-x-1/2">{t.editor_original}</span>}
           {clean && <button className="absolute right-2 top-2 bg-black/70 p-2" onClick={()=>setClean(false)}>Esc</button>}
           {batch && <div className="absolute bottom-4 left-4 flex gap-2">
@@ -905,9 +1022,9 @@ const EditorView: React.FC<EditorViewProps> = (props) => {
             <button className="fm-btn-ghost" onClick={stop}>{cs?'Zastavit':'Stop'}</button>
           </div>}
           {replaying && <button className="fm-btn-ghost absolute bottom-4 left-4" onClick={stop}>{cs?'Zastavit':'Stop'}</button>}
-          {mode === 'retouch' && !retouchBusy && !isComparing && (
-            <p className="pointer-events-none absolute left-1/2 top-4 hidden -translate-x-1/2 rounded-full border border-hairline bg-ink-950/70 px-4 py-1.5 text-[12px] text-ink-200 backdrop-blur-md sm:block">
-              {retouchTool === 'clone' || retouchTool === 'heal' ? t.retouch_sample_hint : t.retouch_hint}
+          {mode === 'retouch' && !retouchBusy && !isComparing && (retouchTool !== 'insert' || floating) && (
+            <p className="stage-hint">
+              {retouchTool === 'clone' || retouchTool === 'heal' ? t.retouch_sample_hint : retouchTool === 'lasso' ? t.lasso_stage_hint : retouchTool === 'insert' ? t.insert_stage_hint : t.retouch_hint}
             </p>
           )}
           {(retouching || busyLabel) && (
@@ -920,12 +1037,9 @@ const EditorView: React.FC<EditorViewProps> = (props) => {
 
         {/* Panel */}
         <aside className="fm-panel w-full flex-shrink-0 overflow-y-auto custom-scrollbar lg:w-[clamp(300px,24vw,420px)]">
-          {mode==='adjust' && <DarkroomPanel key={previewSourceKey} cs={cs} edits={manualEdits.darkroom??{}}
-            change={d=>setEdit('darkroom',d)} begin={beginEdit} end={finishEdit} zebra={zebra} toggle={()=>setZebra(!zebra)}
-            match={files.length>1?match:undefined} busy={!!busyLabel} recipe={activeFile.rawRecipe}
-            develop={activeFile.cullingSource==='embedded-jpeg-preview' && activeFile.originalFile?develop:undefined}/>}
           {mode === 'adjust' && (
             <AdjustPanel
+              key={previewSourceKey}
               edits={manualEdits}
               previewUrl={editedPreviewUrl}
               onChange={setEdit}
@@ -935,25 +1049,17 @@ const EditorView: React.FC<EditorViewProps> = (props) => {
               isAutoRunning={autoRunning}
               fileCount={files.length}
               onApplyToAll={applyEditsToAll}
+              onMatch={files.length>1?match:undefined}
+              busy={!!busyLabel}
+              zebra={zebra}
+              onZebra={()=>setZebra(!zebra)}
+              recipe={activeFile.rawRecipe}
+              onDevelop={activeFile.cullingSource==='embedded-jpeg-preview' && activeFile.originalFile?develop:undefined}
               onReset={() => activeFileId && commitEdits({ [activeFileId]: { ...INITIAL_EDITS, watermark: manualEdits.watermark } }, t.manual_reset)}
             />
           )}
           {mode === 'retouch' && (
             <fieldset disabled={!!busyLabel || retouchBusy || savingRetouch} className="min-w-0">
-            <div className="lab">
-              {retouchTool==='brush' && <label><input type="checkbox" checked={linesOnly}
-                onChange={()=>setLinesOnly(!linesOnly)}/> {cs?'Pouze tenké linie v tahu · experiment':'Thin lines inside stroke only · experimental'}</label>}
-              {(retouchTool==='clone'||retouchTool==='heal') && <label>{cs?'Perspektiva zdroje':'Source perspective'} {perspective}%
-                <input type="range" min={-80} max={80} value={perspective} onChange={e=>setPerspective(+e.target.value)}/></label>}
-              {activeFile.retouchStack && <details><summary>{cs?'Vrstvy retuše':'Retouch layers'} · {activeFile.retouchStack.layers.length}</summary>
-                {activeFile.retouchStack.layers.map((item,i,all)=><div key={i} className="flex items-center justify-between">
-                  <span>{i+1}</span><select value={item.opacity} aria-label={(cs?'Krytí ':'Opacity ')+(i+1)}
-                    onChange={e=>changeLayers(all.map((v,k)=>k===i?{...v,opacity:+e.target.value}:v))}>
-                    {[0,25,50,75,100].map(n=><option key={n} value={n}>{n}%</option>)}</select>
-                  <button onClick={()=>changeLayers(all.filter((_,k)=>k!==i))}>{cs?'Odebrat':'Remove'}</button>
-                </div>)}
-              </details>}
-            </div>
             <RetouchPanel
               context={retouchContext}
               onContextChange={setRetouchContext}
@@ -967,12 +1073,32 @@ const EditorView: React.FC<EditorViewProps> = (props) => {
               onBrushHardnessChange={setBrushHardness}
               strength={retouchStrength}
               onStrengthChange={setRetouchStrength}
-              isProcessing={retouchBusy || savingRetouch}
-              lastRunMs={lastRunMs}
-              canUndo={history.past.length > 0 && !savingRetouch}
-              onUndo={undo}
+              linesOnly={linesOnly}
+              onLinesOnlyChange={setLinesOnly}
+              perspective={perspective}
+              onPerspectiveChange={setPerspective}
+              layers={activeFile.retouchStack?.layers ?? []}
+              onLayersChange={changeLayers}
+              showChanges={showChanges}
+              onShowChanges={setShowChanges}
+              changedShare={changes?.share ?? null}
+              feather={feather}
+              onFeatherChange={setFeather}
               tool={retouchTool}
-              onToolChange={changeRetouchTool}
+              insert={{
+                files,
+                activeFileId: activeFile.id,
+                sourceId: insertSource ?? activeFile.id,
+                onSource: id => { setInsertSource(id); setPicking(true); },
+                picking,
+                onPick: () => setPicking(true),
+                place,
+                baseScale: insertObject ? naturalScale(insertObject.sprite, viewportRef.current?.getImageSize()?.width ?? insertObject.sprite.photoWidth) : 1,
+                hasShadow: !!insertObject?.shadow,
+                onPlace: setPlace,
+                onInsert: applyInsert,
+                onDiscard: discardInsert,
+              }}
               lasso={{
                 status: lassoStatus,
                 busy: lassoBusy,
@@ -1032,7 +1158,7 @@ const EditorView: React.FC<EditorViewProps> = (props) => {
 
       {/* Filmový pás */}
       {files.length > 1 && (
-        <nav className="fm-glass z-10 mx-4 my-3 flex h-[80px] flex-shrink-0 items-center gap-3 self-center max-w-[calc(100%-32px)] overflow-x-auto rounded-2xl px-4 custom-scrollbar" aria-label={t.editor_filmstrip}>
+        <nav className="filmstrip custom-scrollbar" aria-label={t.editor_filmstrip}>
           {files.map((f, i) => (
             <button
               key={f.id}

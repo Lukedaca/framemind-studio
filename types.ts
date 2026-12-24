@@ -1,3 +1,4 @@
+import type { SceneLight } from './utils/composite';
 
 import type { InpaintContext } from './utils/inpaintMath';
 
@@ -6,9 +7,47 @@ export type Language = 'cs' | 'en';
 export interface RawRecipe { ev:number; cameraWB:boolean; recover:boolean }
 type RetouchPoint = { x:number; y:number };
 /** Recorded stroke: enough to compute the patch again on another development of the same photo. */
+/** Objekt vyříznutý z fotky a co o něm víme, aby šel zasadit jinam. */
+export interface ObjectSprite {
+  image: Blob;
+  /** Stín objektu na zemi (krytí černé), pokud ve zdrojové fotce nějaký byl. */
+  shadow?: Blob;
+  width: number;
+  height: number;
+  sourceId: string;
+  /** Šířka výřezu a jeho střed v pixelech zdrojové fotky. */
+  sourceWidth: number;
+  /** Rozměry celé zdrojové fotky. */
+  photoWidth: number;
+  photoHeight: number;
+  /** Kde ve výřezu objekt leží (zbytek je místo pro stín). */
+  box: { x: number; y: number; width: number; height: number };
+  originX: number;
+  originY: number;
+  scene: SceneLight | null;
+  surround: SceneLight | null;
+  /** Neostrost obrysů objektu v pixelech výřezu. */
+  blur: number | null;
+}
+export interface ObjectPlacement {
+  /** Střed v pixelech cílové fotky. */
+  x: number;
+  y: number;
+  scale: number;
+  /** Radiány. */
+  rotation: number;
+  flip: boolean;
+  /** 0–1: jak moc se objekt přizpůsobí světlu, ostrosti a zrnu místa. */
+  match: number;
+  /** −100…100 */
+  brightness: number;
+  /** 0–1,5: síla přeneseného stínu. */
+  shadow: number;
+}
 export type RetouchOp = { mask:Blob; width:number; height:number; strength:number } & (
   | { tool:'fill'; hardness:number; context:InpaintContext; harmonize:boolean }
   | { tool:'sample'; stroke:{ source:RetouchPoint; target:RetouchPoint }; heal:boolean; perspective:number }
+  | { tool:'insert'; sprite:ObjectSprite; place:ObjectPlacement }
 );
 /** Layers saved before 0.2.4 have pixels only (no op). */
 export interface RetouchLayer { patch:Blob; x:number; y:number; opacity:number; op?:RetouchOp }

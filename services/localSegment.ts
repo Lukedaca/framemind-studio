@@ -2,6 +2,7 @@
 // v souřadnicích fotky a výběry zpátky v rozlišení masky editoru.
 
 import { REGION_SIDE } from '../utils/regionSelect';
+import type { Frame } from '../utils/objectCut';
 
 export interface SegmentCandidate {
   /** Kladné uvnitř výběru, záporné mimo; `width`×`height` přes celou fotku. */
@@ -120,3 +121,11 @@ export const renderSegmentMask = (candidate: SegmentCandidate, width: number, he
   ctx.putImageData(img, 0, 0);
   return out;
 };
+
+/** Připraví výřez fotky pro hledání obrysu objektu (nástroj Přidat). */
+export const openObject = (rgba: Uint8ClampedArray, width: number, height: number) =>
+  send<unknown>({ type: 'object-open', rgba, width, height }, [rgba.buffer]);
+
+/** Obrys objektu v rámečku připraveného výřezu; 1 = objekt. Null, když v něm nic zřetelného není. */
+export const cutOpenObject = async (frame: Frame, hints: Uint8Array): Promise<Uint8Array | null> =>
+  (await send<{ inside: Uint8Array | null }>({ type: 'object-cut', frame, hints })).inside;

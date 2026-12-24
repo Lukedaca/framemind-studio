@@ -44,7 +44,7 @@ try {
   await button('Upravit vybrané (1) →').click();
   await button('Zebra').click();
   await page.getByText('Křivky RGB',{exact:true}).click();
-  await page.locator('.lab details[open] input[type=range]').first().press('ArrowRight');
+  await page.locator('.adjust details[open] input[type=range]').first().press('ArrowRight');
   await page.keyboard.press('Control+z');
   await button('Zebra').click();
   await page.keyboard.press('f');
@@ -65,7 +65,9 @@ try {
   await page.mouse.click(x-75,y);
   await page.keyboard.up('Alt');
   await page.mouse.click(x,y);
-  await page.getByText(/Vrstvy retuše/).click();
+  await page.getByText(/Vrstvy retuše/).waitFor();
+  await page.getByText('Ukázat upravená místa',{exact:true}).click();
+  await page.getByText(/^Retuš zasahuje do [0-9,]+ % fotky$/).waitFor();
   await page.getByLabel('Krytí 1',{exact:true}).selectOption('50');
   await button('Odebrat').click();
   await page.getByText(/Vrstvy retuše/).waitFor({state:'detached'});

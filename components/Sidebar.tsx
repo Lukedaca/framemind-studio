@@ -2,7 +2,7 @@ import React from 'react';
 import type { EditorAction, View } from '../types';
 import { useTranslation } from '../contexts/LanguageContext';
 import { useProject } from '../contexts/ProjectContext';
-import { FmStudioIcon, FmProjectsIcon, FmClientsIcon } from './FmIcons';
+import { FmStudioIcon, FmProjectsIcon, FmClientsIcon, FmImportIcon, FmCullingIcon, FmEditIcon, FmRetouchIcon, FmExportIcon } from './FmIcons';
 import FmMark from './common/FmMark';
 
 interface SidebarProps {
@@ -20,7 +20,7 @@ interface SidebarProps {
 }
 
 interface Item {
-  icon?: React.ReactNode;
+  icon: React.ReactNode;
   label: string;
   view: View;
   action?: string;
@@ -35,11 +35,11 @@ const Sidebar = ({ isOpen, onClose, onNavigate, currentView, activeAction, fileC
 
   // Hotové jsou jen kroky, které jde poznat z dat: import (sada má fotky) a výběr (fotky mají verdikt).
   const workflow: Item[] = [
-    { label: t.pipeline_step_import, view: 'upload', step: 1, done: fileCount > 0 },
-    { label: t.pipeline_step_culling, view: 'culling', step: 2, done: fileCount > 0 && culledCount === fileCount },
-    { label: t.pipeline_step_edit, view: 'editor', action: 'base-edit', step: 3 },
-    { label: t.pipeline_step_retouch, view: 'editor', action: 'retouch', step: 4 },
-    { label: t.pipeline_step_export, view: 'editor', action: 'export', step: 5 },
+    { icon: <FmImportIcon className={ic} />, label: t.pipeline_step_import, view: 'upload', step: 1, done: fileCount > 0 },
+    { icon: <FmCullingIcon className={ic} />, label: t.pipeline_step_culling, view: 'culling', step: 2, done: fileCount > 0 && culledCount === fileCount },
+    { icon: <FmEditIcon className={ic} />, label: t.pipeline_step_edit, view: 'editor', action: 'base-edit', step: 3 },
+    { icon: <FmRetouchIcon className={ic} />, label: t.pipeline_step_retouch, view: 'editor', action: 'retouch', step: 4 },
+    { icon: <FmExportIcon className={ic} />, label: t.pipeline_step_export, view: 'editor', action: 'export', step: 5 },
   ];
   const overview: Item = { icon: <FmStudioIcon className={ic} />, label: t.nav_overview, view: 'dashboard' };
   const management: Item[] = [
@@ -75,16 +75,13 @@ const Sidebar = ({ isOpen, onClose, onNavigate, currentView, activeAction, fileC
         title={item.done && !active ? t.nav_step_done : undefined}
         className={`fm-nav-item ${active ? 'is-active' : ''} ${item.done && !active ? 'is-done' : ''}`}
       >
-        {/* Popisek je v DOM první, kroužek se jen vizuálně řadí před něj: název tlačítka zůstává „Import 01". */}
+        {/* Popisek je v DOM první, ikona se jen vizuálně řadí před něj: název tlačítka zůstává „Import 01". */}
         <span className="flex-1">{item.label}</span>
-        {item.step ? (
-          <span className="fm-nav-num order-first">
-            {item.done && !active ? <>
-              <svg viewBox="0 0 20 20" className="h-3.5 w-3.5" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden><path d="m5 10.5 3.2 3.2L15 6.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
-              <span className="sr-only">0{item.step}</span>
-            </> : `0${item.step}`}
-          </span>
-        ) : <span className="fm-nav-num order-first" aria-hidden>{item.icon}</span>}
+        <span className="fm-nav-num order-first">
+          {item.icon}
+          {item.done && <svg viewBox="0 0 12 12" className="fm-nav-tick" aria-hidden><path d="m3 6.300 2 2 4-4.300" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>}
+          {item.step && <span className="sr-only">0{item.step}</span>}
+        </span>
       </button>
     );
   };
@@ -119,17 +116,17 @@ const Sidebar = ({ isOpen, onClose, onNavigate, currentView, activeAction, fileC
           {row(overview)}
           <div>
             <p className="fm-eyebrow mb-2 px-2">{language === 'cs' ? 'Fotky' : 'Photos'}{fileCount > 0 && ' · ' + fileCount}</p>
-            <div className="space-y-1">{(fileCount ? workflow : workflow.slice(0, 1)).map(row)}</div>
+            <div className="fm-path space-y-1">{(fileCount ? workflow : workflow.slice(0, 1)).map(row)}</div>
             <button
               onClick={onClearWorkspace}
               disabled={!hasWorkspace || clearPending}
-              className="mt-2 flex min-h-9 w-full items-center gap-2 rounded-md px-2 text-left text-xs text-ink-400 transition-colors hover:bg-white/[0.04] hover:text-ink-100 disabled:opacity-35"
+              className="fm-nav-clear"
               title={t.workspace_clear_hint}
             >
               <svg viewBox="0 0 20 20" className="h-[18px] w-[18px] flex-shrink-0" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden>
                 <path d="M3 5h14M7 5V3h6v2M5 5l1 12h8l1-12M8 8v6M12 8v6" strokeLinecap="round" strokeLinejoin="round" />
               </svg>
-              {t.workspace_clear}
+              <span>{t.workspace_clear}</span>
             </button>
           </div>
           <div>

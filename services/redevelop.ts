@@ -5,6 +5,7 @@ import type { CropCoordinates, RetouchLayer, RetouchOp } from '../types';
 import { encodeCanvas, inpaintRegion } from './localInpaint';
 import { sampleRetouch } from './sampleRetouch';
 import { storePatch } from './retouchStack';
+import { loadSprite, renderInsert, type LoadedSprite } from './insertObject';
 import { IDENTITY, isIdentity, registerImages, type Gray, type Mapping } from '../utils/registerImage';
 import { MAX_MASK_SIDE } from '../utils/inpaintMath';
 
@@ -76,7 +77,16 @@ async function mapOp(op: RetouchOp, map: Mapping, width: number, height: number)
   const point = (p: { x: number; y: number }) => ({ x: p.x * map.scale + map.dx, y: p.y * map.scale + map.dy });
   const moved = { ...op, mask: blob, width, height };
   if (moved.tool === 'sample') moved.stroke = { source: point(moved.stroke.source), target: point(moved.stroke.target) };
+  if (moved.tool === 'insert') moved.place = { ...moved.place, ...point(moved.place), scale: moved.place.scale * map.scale };
   return { op: moved, mask: next };
+}
+
+async function insertAgain(canvas: HTMLCanvasElement, op: Extract<RetouchOp, { tool: 'insert' }>) {
+  let loaded: LoadedSprite | null = null;
+  try {
+    loaded = await loadSprite(op.sprite);
+    return renderInsert(canvas, loaded, op.place);
+  } finally { loaded?.image.close(); loaded?.shadow?.close(); }
 }
 
 export interface ReplayOptions {
@@ -110,6 +120,7 @@ export async function replayRetouch(base: File, layers: RetouchLayer[], map: Map
       try {
         const patch = op.tool === 'sample'
           ? sampleRetouch(canvas, mask, op.stroke, op.heal, op.strength, op.perspective)
+          : op.tool === 'insert' ? await insertAgain(canvas, op)
           : await inpaintRegion(canvas, mask, { hardness: op.hardness, strength: op.strength, context: op.context, harmonize: op.harmonize, isCancelled: options.isCancelled });
         stop();
         if (!patch) throw new Error('RETOUCH_OUTSIDE_PHOTO');
