@@ -92,6 +92,7 @@ try {
   assert.ok(!Object.values(report.worker.intents).includes('reject'));
 
   await page.getByRole('button', { name: 'Import 01', exact: true }).click();
+  await page.getByRole('heading', { name: 'Import', level: 1 }).waitFor(); // the start page has its own file input
   await page.locator('input[type=file]').setInputFiles(fixtures.images.map(f => ({ name: f.name, mimeType: 'image/png', buffer: Buffer.from(f.data, 'base64') })));
   await page.getByRole('navigation', { name: 'Fronta fotek' }).waitFor({ timeout: 60000 });
   await page.getByRole('button', { name: 'Celá sada', exact: true }).click();

@@ -35,6 +35,12 @@ vyřazení** se naučí z vlastních starších zakázek. Postup a čísla:
 Na stejném archivu to v režimu Auto přidalo 87 vyřazených fotek, z toho 2 vydané;
 celkem 166, z toho 8 vydaných.
 
+**Neostrý hlavní objekt.** Studio najde hlavní objekt podle barvy a porovná ostrost jeho obrysů
+s okolím. Rozmazaného hráče před ostrou tribunou navrhne vyřadit. Na náhodných 2 058 fotkách
+archivu (Vyvážený, výstup 100 %) stoupl počet vyřazených ze 66 na 164, vydaných mezi nimi ze 4
+na 6 z 286. Bez modelu a bez rozpoznávání osob. Dříve vyhodnocené sady je potřeba změřit znovu.
+[Podrobnosti](../culling.md).
+
 **Ze série nechat jeden snímek** je nová volba, ve výchozím stavu vypnutá. Série
 se poznají i při pohybu do půl vteřiny. Na archivu by vyřadila o 789 fotek víc, ale
 u 79 vydaných by zůstal jiný snímek téže série. [Podrobnosti](../culling.md#jeden-snímek-ze-série).

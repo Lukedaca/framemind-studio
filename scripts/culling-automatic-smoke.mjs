@@ -44,6 +44,7 @@ try {
   await page.goto(base, { waitUntil: 'networkidle' });
   if (desktop) assert.equal(await page.evaluate(() => !!window.__TAURI_INTERNALS__), true);
   await page.getByRole('button', { name: 'Import 01', exact: true }).click();
+  await page.getByRole('heading', { name: 'Import', level: 1 }).waitFor(); // the start page has its own file input
   await page.locator('input[type=file]').setInputFiles([
     fixture(0, 1), fixture(0, 2), fixture(1, 3),
   ]);

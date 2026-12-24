@@ -32,6 +32,7 @@ try {
   await page.goto(base, { waitUntil: 'networkidle' });
   if (desktop) assert.equal(await page.evaluate(() => !!window.__TAURI_INTERNALS__), true);
   await page.getByRole('button', { name: 'Import 01', exact: true }).click();
+  await page.getByRole('heading', { name: 'Import', level: 1 }).waitFor(); // the start page has its own file input
   const data = await page.evaluate(() => {
     const canvas = document.createElement('canvas'); canvas.width = 384; canvas.height = 256;
     const ctx = canvas.getContext('2d');

@@ -18,6 +18,7 @@ try {
   await page.route('**/*', route => new URL(route.request().url()).origin === new URL(base).origin || !/^http/.test(route.request().url()) ? route.continue() : route.abort());
   await page.goto(base, { waitUntil: 'networkidle' });
   await page.getByRole('button', { name: 'Import 01', exact: true }).click();
+  await page.getByRole('heading', { name: 'Import', level: 1 }).waitFor(); // the start page has its own file input
   // Two frames of one series: a small figure moves, the scene stays.
   const images = await page.evaluate(() => [300, 420].map(at => {
     const c = document.createElement('canvas'); c.width = 1600; c.height = 1200; const x = c.getContext('2d');
@@ -68,6 +69,7 @@ try {
   const again = page.getByRole('button', { name: 'Celá sada', exact: true });
   if (!await again.isVisible().catch(() => false)) {
     await page.getByRole('button', { name: 'Import 01', exact: true }).click();
+    await page.getByRole('heading', { name: 'Import', level: 1 }).waitFor(); // the start page has its own file input
     await page.locator('input[type=file]').first().setInputFiles(images.map((image, n) => ({ name: `AGAIN_${n}.png`, mimeType: 'image/png', buffer: Buffer.from(image, 'base64') })));
   }
   await again.click();

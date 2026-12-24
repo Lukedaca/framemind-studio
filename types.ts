@@ -182,6 +182,18 @@ export interface CullingDepth {
   softEdges: number;
 }
 
+/** Ostrost hlavního objektu nalezeného podle barvy (utils/cullingSubject). Rozmazání obrysů v px originálu. */
+export interface CullingSubject {
+  version: 1;
+  /** Změřené obrysy hlavního objektu. */
+  edges: number;
+  /** Rozmazání, které nepřekročí nejostřejší čtvrtina obrysů. */
+  blur?: number;
+  /** Totéž pro okolí objektu. */
+  aroundEdges: number;
+  aroundBlur?: number;
+}
+
 /** Kritéria výběru (utils/cullingCriteria); jejich váhu určuje osobní profil fotografa. */
 export interface CullingCriteriaValues {
   version: 1;
@@ -191,6 +203,7 @@ export interface CullingCriteriaValues {
 export interface CullingMetrics {
   optics?: CullingOptics;
   depth?: CullingDepth;
+  subject?: CullingSubject;
   criteria?: CullingCriteriaValues;
   automatic?: {
     /** 'pixels' = hlavní objekt nalezený z pixelů; 'u2netp-…' jen ve starých uložených projektech. */

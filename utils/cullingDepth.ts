@@ -51,10 +51,11 @@ function edgeWidth(d: Float64Array): number | null {
   return curvature < -1e-4 ? Math.sqrt(Math.min(400, Math.max(0, -1 / (2 * curvature) - 0.5))) : 20;
 }
 
-export interface DepthEdge { x: number; y: number; blur: number; a: number | null; b: number | null }
+/** One measured outline: place in source pixels and its blur. */
+export interface DepthEdge { x: number; y: number; blur: number }
 
-/** `trace` sees every decided edge (calibration and tests only). */
-export function measureDepth(source: PixelSource, trace?: (edge: DepthEdge) => void): CullingDepth | undefined {
+/** `onEdge` sees every measured outline, strongest first. */
+export function measureDepth(source: PixelSource, onEdge?: (edge: DepthEdge) => void): CullingDepth | undefined {
   const W = source.width, H = source.height;
   const factor = Math.max(1, Math.round(Math.max(W, H) / COARSE_SIDE));
   const w = Math.floor(W / factor), h = Math.floor(H / factor);
@@ -129,6 +130,7 @@ export function measureDepth(source: PixelSource, trace?: (edge: DepthEdge) => v
     const blur = edgeWidth(derivative);
     if (blur === null) continue;
     edges++;
+    onEdge?.({ x: ex, y: ey, blur });
     if (blur > DEPTH_SHARP && blur < DEPTH_SOFT) continue; // in between: says nothing about order
     const sharp = blur <= DEPTH_SHARP;
     if (sharp) sharpEdges++; else softEdges++;
@@ -137,7 +139,6 @@ export function measureDepth(source: PixelSource, trace?: (edge: DepthEdge) => v
     // is not an outline and says nothing about order.
     const a = side(ex - SIDE_OFFSET * c.ux, ey - SIDE_OFFSET * c.uy)?.blur ?? null;
     const b = side(ex + SIDE_OFFSET * c.ux, ey + SIDE_OFFSET * c.uy)?.blur ?? null;
-    trace?.({ x: ex, y: ey, blur, a, b });
     const differs = (v: number | null) => v !== null && (sharp ? v >= DEPTH_SOFT : v <= DEPTH_SHARP);
     if (differs(a) !== differs(b)) { if (sharp) sharpFront++; else softFront++; }
   }
