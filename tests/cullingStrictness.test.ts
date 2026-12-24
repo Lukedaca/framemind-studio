@@ -11,7 +11,7 @@ import {
   type SimilarityInput,
 } from '../utils/cullingEngine';
 import { readMetrics, summarizeNativeSamples } from '../utils/cullingMetrics';
-import { MIN_THIN_PHOTOS, thin } from '../utils/cullingThin';
+import { REPEAT_LIMIT, repeats } from '../utils/cullingThin';
 import { summarizeOptics, type MeasuredTile } from '../utils/cullingOptics';
 
 const WIDTH = 128;
@@ -332,56 +332,69 @@ describe('soft subject', () => {
   });
 });
 
-describe('share of the shoot to keep', () => {
-  const frame = (blur: number, seconds: number) => buildCullingResult({ metrics: { ...baseScene(), optics: makeOptics(blur, blur, { subjectTileCount: 0 }) } as CullingMetrics,
-    aspectRatio: 1.5, source: 'image', exif: { captureTimeMs: seconds * 1000 } }, 'sport');
-  // Six moments a minute apart, three frames each.
+const across = Array.from({ length: 1024 }, (_, i) => i % 32), down = Array.from({ length: 1024 }, (_, i) => Math.floor(i / 32));
+
+describe('repeated moments', () => {
+  const frame = (seconds: number, blur = 0.5) => {
+    const metrics = { ...baseScene(), optics: makeOptics(blur, blur, { subjectTileCount: 0 }) } as CullingMetrics;
+    return buildCullingResult({ metrics: { ...metrics, signature: { ...metrics.signature!, luma: across } }, aspectRatio: 1.5, source: 'image', exif: { captureTimeMs: seconds * 1000 } }, 'sport');
+  };
+  // Six moments ten minutes apart, three frames each.
   const shoot = (change: Record<number, Partial<CullingResult>> = {}, blur: Record<number, number> = {}) =>
-    Object.fromEntries(Array.from({ length: 18 }, (_, i) => [String(i), { ...frame(blur[i] ?? 0.5, Math.floor(i / 3) * 60 + i % 3), ...change[i] }]));
-  const run = async (results: Record<string, CullingResult>, share: number) => {
+    Object.fromEntries(Array.from({ length: 18 }, (_, i) => [String(i), { ...frame(Math.floor(i / 3) * 600 + i % 3, blur[i]), ...change[i] }]));
+  const run = async (results: Record<string, CullingResult>) => {
     const map = new Map(Object.entries(results)), files = Object.keys(results).map(id => ({ id, file: { name: id + '.jpg' } }) as UploadedFile);
     const session = { verifyDuplicate: async () => false, group: async () => new Map() } as unknown as CullingSession;
-    await applySimilarity(files, map, session, 'sport', 'full', 'balanced', undefined, undefined, share);
+    await applySimilarity(files, map, session, 'sport', 'full', 'balanced');
     return map;
   };
   const out = (map: Map<string, CullingResult>) => [...map].filter(([, r]) => getEffectiveDecision(r) === 'reject').map(([id]) => Number(id));
 
-  it('keeps the chosen share and a frame of every moment, and leaves no trace when turned off', async () => {
-    const map = await run(shoot(), 1 / 3), rejected = out(map);
-    expect(rejected).toHaveLength(12);
+  it('leaves one frame of every moment and gives the same answer when run again', async () => {
+    const map = await run(shoot()), rejected = out(map);
     for (let m = 0; m < 6; m++) expect(rejected.filter(i => Math.floor(i / 3) === m)).toHaveLength(2);
     expect(map.get(String(rejected[0]))).toMatchObject({ decision: 'reject', rejectionKind: 'series' });
-    expect(out(await run(Object.fromEntries(map), 1))).toHaveLength(0);
+    expect(out(await run(Object.fromEntries(map)))).toEqual(rejected);
   });
 
-  it('counts defects first and never lets a defective frame stand in for the moment', async () => {
-    const map = await run(shoot({}, { 0: 2, 1: 2 }), 1 / 3), rejected = out(map);
+  it('has no quota: a shoot without repetition loses nothing', async () => {
+    expect(out(await run(Object.fromEntries(Array.from({ length: 18 }, (_, i) => [String(i), frame(i * 600)]))))).toEqual([]);
+  });
+
+  it('never lets a defective frame stand in for the moment', async () => {
+    const map = await run(shoot({}, { 0: 2, 1: 2 }));
     expect(map.get('0')!.rejectionKind).toBe('technical'); expect(map.get('1')!.rejectionKind).toBe('technical');
-    expect(rejected).toHaveLength(12); expect(rejected).not.toContain(2);
+    expect(out(map)).not.toContain(2);
   });
 
   it('never removes frames kept by hand or belonging to a stack', async () => {
-    const map = await run(shoot({ 3: { manualDecision: 'keep' }, 4: { manualDecision: 'review' }, 5: { manualDecision: 'keep' }, 6: { intent: 'stack' }, 7: { intent: 'stack' } }), 0.2);
+    const map = await run(shoot({ 3: { manualDecision: 'keep' }, 4: { manualDecision: 'review' }, 5: { manualDecision: 'keep' }, 6: { intent: 'stack' }, 7: { intent: 'stack' } }));
     for (const id of ['3', '4', '5', '6', '7']) expect(map.get(id)!.reasons).not.toContain('cull_reason_series_extra');
-  });
-
-  it('leaves small sets alone', async () => {
-    expect(out(await run(Object.fromEntries(Object.entries(shoot()).slice(0, MIN_THIN_PHOTOS - 1)), 0.2))).toHaveLength(0);
   });
 });
 
-describe('thin', () => {
-  it('drops the weaker of the two closest frames', () => {
-    const items = [[0, 1], [1, -1], [100, 0], [200, 0]].map(([time, quality]) => ({ time: time * 1000, quality }));
-    expect([...thin(items, 3)]).toEqual([1]);
+describe('repeats', () => {
+  const at = (seconds: number[], pictures = seconds.map(() => across), quality = seconds.map(() => 0)) =>
+    seconds.map((s, i) => ({ time: s * 1000, luma: pictures[i], quality: quality[i] }));
+  const { conservative, balanced, strict } = REPEAT_LIMIT;
+
+  it('drops the weaker frame', () => {
+    expect([...repeats(at([0, 1], undefined, [1, -1]), balanced)]).toEqual([1]);
+    expect([...repeats(at([0, 1], undefined, [-1, 1]), balanced)]).toEqual([0]);
   });
-  it('prefers to keep a different picture taken at the same pace', () => {
-    const a = Array.from({ length: 1024 }, (_, i) => i % 32), b = Array.from({ length: 1024 }, (_, i) => Math.floor(i / 32));
-    expect([...thin([a, b, b, a].map((luma, i) => ({ time: i * 1000, quality: i === 1 ? -1 : 0, luma })), 3)]).toEqual([1]);
+  it('keeps a different picture taken a second later and the same picture taken much later', () => {
+    expect(repeats(at([0, 1], [across, down]), balanced).size).toBe(0);
+    expect(repeats(at([0, 10]), balanced).size).toBe(1); // an unchanged portrait
+    expect(repeats(at([0, 300]), strict).size).toBe(0);
   });
-  it('falls back to file order without capture times and keeps at least one frame', () => {
-    const items = Array.from({ length: 10 }, (_, i) => ({ quality: i === 4 ? 1 : 0, time: i ? i : undefined }));
-    expect(thin(items, 0).size).toBe(9);
-    expect(thin(items.map(item => ({ ...item, locked: true })), 2).size).toBe(0);
+  it('measures a long burst by real time, not frame by frame', () => {
+    const burst = at(Array.from({ length: 300 }, (_, i) => i)), stays = 300 - repeats(burst, balanced).size;
+    expect(stays).toBeGreaterThan(3); expect(stays).toBeLessThan(30);
+  });
+  it('follows strictness and leaves frames without a capture time alone', () => {
+    const items = at(Array.from({ length: 60 }, (_, i) => i * i));
+    const [soft, middle, hard] = [conservative, balanced, strict].map(limit => repeats(items, limit).size);
+    expect(soft).toBeLessThan(middle); expect(middle).toBeLessThan(hard);
+    expect(repeats(items.map(item => ({ ...item, time: undefined })), strict).size).toBe(0);
   });
 });

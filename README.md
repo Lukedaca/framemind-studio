@@ -219,8 +219,8 @@ místo opakovaného výpočtu stejných dvojic.
   mají konkrétní důvod: téměř prázdný plošně oříznutý náhled, nadbytečný téměř
   totožný záběr, výrazně slabší detail oproti lepšímu snímku ověřené série
   nebo široce doložené měkké detaily ve výřezech 1:1 bez nalezené ostré oblasti.
-- Volba **Ponechat** určuje, jaká část sady zůstane (výchozí 50 %). Po vadách a kopiích odchází
-  slabší ze dvou nejbližších snímků podle času, podobnosti a kvality.
+- Opakované záběry stejného okamžiku navrhne vyřadit a nechá z nich lepší snímek. Kolik jich
+  odejde, plyne z času pořízení a podobnosti obrazu, bez kvóty.
 - **K** = ponechat, **R** = zkontrolovat, **X** = vyřadit.
 - Ruční volby zůstávají při opakované analýze i změně profilu.
 - Ruční výběr reprezentanta zachovává ruční verdikty ostatních snímků.

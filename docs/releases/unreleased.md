@@ -4,10 +4,10 @@ Current Windows preview · [FrameMind Studio 0.2.4](0.2.4.md)
 
 ## Po verzi 0.2.4 (nevydáno)
 
-- Výběr nově vyřazuje podstatně víc. Volba **Ponechat** v horní liště určuje, jaká část
-  sady zůstane; výchozí je 50 %. Nejdřív odejdou vady a kopie, potom slabší ze dvou
-  nejbližších snímků. Nahrazuje volbu Ze série nechat jeden snímek.
-- Naměřené hodnoty a omezení: [docs/culling.md](../culling.md#jakou-část-sady-ponechat).
+- Výběr nově vyřazuje i opakované záběry stejného okamžiku a nechává z nich lepší snímek.
+  Kolik fotek odejde, plyne z obsahu zakázky, bez kvóty. Nahrazuje volbu Ze série nechat
+  jeden snímek; míru řídí Přísnost.
+- Naměřené hodnoty a omezení: [docs/culling.md](../culling.md#opakované-záběry).
 
 Kontroly: `node scripts/culling-safeguard-smoke.mjs`, `node scripts/editor-pixel-audit.mjs`,
 `node scripts/insert-object-smoke.mjs` a `node scripts/raw-redevelop-smoke.mjs [soubor.CR2]`.
