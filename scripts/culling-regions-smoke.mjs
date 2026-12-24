@@ -77,7 +77,9 @@ try {
   report.worker = fixtures.worker;
   await writeFile(new URL('culling-regions-worker.json', output), JSON.stringify(report.worker, null, 2));
   assert.equal(report.worker.version, 'local-2.0');
-  assert.equal(report.worker.globalDecision, 'keep');
+  // The soft detail stands before a sharp background, so the frame goes to review.
+  assert.equal(report.worker.globalDecision, 'review');
+  assert.deepEqual(report.worker.globalRisks, ['cull_risk_focus_behind']);
   assert.equal(report.worker.selectedDecision, 'review');
   assert.equal(report.worker.strictDecision, 'reject');
   assert.equal(report.worker.motionDecision, 'keep');

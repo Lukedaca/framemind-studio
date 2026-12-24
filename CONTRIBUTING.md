@@ -82,7 +82,11 @@ In a second terminal:
 node scripts/culling-local-smoke.mjs
 node scripts/culling-inspection-smoke.mjs
 node scripts/culling-regions-smoke.mjs
+node scripts/culling-focus-smoke.mjs
 ```
+
+`node scripts/culling-safeguard-smoke.mjs` uses the same server and checks learning
+from an archive.
 
 For automatic measurements and editor handoff, run
 `node scripts/culling-automatic-smoke.mjs <sharp-image> <known-blurred-image>`.

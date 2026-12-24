@@ -25,7 +25,13 @@ po otevření vykreslí správně, tedy jinak než dřív.
 **Průhledné PNG** zůstane při importu bezztrátové a průhledné. Export do JPEG
 podkládá průhledná místa bílou. Neprůhledné obrázky se importují jako dosud.
 
-Kontroly: `node scripts/editor-pixel-audit.mjs`
+**Vyřazování neostrých fotek.** Rozhoduje jen rozmazání nejostřejšího místa v záběru.
+Na 26 zakázkách (5 515 fotek, 767 vydaných) klesl v režimu Auto počet vyřazených vydaných
+fotek ze 164 na 6. Celkem se vyřadí 79 místo 1 222 fotek. Nový **Limit chybných
+vyřazení** se naučí z vlastních starších zakázek. Postup a čísla:
+[Limit chybných vyřazení](../culling.md#limit-chybných-vyřazení).
+
+Kontroly: `node scripts/culling-safeguard-smoke.mjs`, `node scripts/editor-pixel-audit.mjs`
 a `node scripts/raw-redevelop-smoke.mjs [soubor.CR2]`.
 
 ## Automatický výběr po importu ve verzi 0.2.3

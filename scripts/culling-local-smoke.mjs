@@ -89,7 +89,7 @@ try {
   const namedCard = name => page.locator('.fm-grid-photos > div').filter({ has: page.getByText(name, { exact: true }) });
   assert.match(await namedCard('IMG_0002.jpg').innerText(), /Nadbytečný téměř totožný záběr/);
   assert.match(await namedCard('IMG_0003.jpg').innerText(), /Téměř celý náhled bez jasových dat/);
-  assert.match(await namedCard('SAMPLE_SOFT.jpeg').innerText(), /Výrazně měkké detaily ve výřezech 1:1/);
+  assert.match(await namedCard('SAMPLE_SOFT.jpeg').innerText(), /Rozmazaný celý snímek: žádná změřená oblast není ostrá/);
   assert.equal(await namedCard('SAMPLE_SOFT.jpeg').locator('span').filter({ hasText: /^X$/ }).count(), 1);
   assert.equal(await namedCard('SAMPLE_DETAIL.jpeg').locator('span').filter({ hasText: /^X$/ }).count(), 0,
     'A sharp original patch between fixed samples must protect its frame');
