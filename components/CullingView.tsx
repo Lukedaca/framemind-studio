@@ -4,7 +4,7 @@ import { CULLING_GENRES, CULLING_INTENTS, CULLING_ENGINE_VERSION, CULLING_STRICT
 import { CULLING_TARGETS, opticsVerdict, outputScale, reliableOptics, OUTPUT_SHARP, OUTPUT_SOFT } from '../utils/cullingOptics';
 import { CullingSession } from '../services/cullingSession';
 import { applySimilarity } from '../services/cullingGroups';
-import { KEEP_SHARES, loadProfile, setKeepShare, setLossLimit } from '../services/cullingProfileStore';
+import { loadProfile, setLossLimit } from '../services/cullingProfileStore';
 import { LOSS_LIMITS, deliveredNeeded, safeguard } from '../utils/cullingSafeguard';
 import { SparklesIcon, StackIcon, XCircleIcon } from './icons';
 import Aperture from './common/Aperture';
@@ -232,7 +232,7 @@ const CullingView: React.FC<CullingViewProps> = ({ files, onSetFiles, addNotific
       if (!cancelledRef.current && sessionRef.current === session) {
         setPhase('grouping');
         await applySimilarity(files, workMap, session, selectedGenre, selectedTarget, selectedStrictnessMode, () => cancelledRef.current,
-          blurLimitFor(selectedGenre, selectedTarget, selectedStrictnessMode, overrideProfile), overrideProfile.keepShare, overrideProfile.genres[selectedGenre]);
+          blurLimitFor(selectedGenre, selectedTarget, selectedStrictnessMode, overrideProfile), overrideProfile.genres[selectedGenre]);
       }
     } catch (error) {
       if ((error as Error).name !== 'AbortError' && !cancelledRef.current) { runFailed = true; addNotification(tr('cull_worker_failed'), 'error'); }
@@ -284,7 +284,7 @@ const CullingView: React.FC<CullingViewProps> = ({ files, onSetFiles, addNotific
         next.set(file.id, { ...result, manualDecision: previous?.manualDecision });
         setProgress({ current: index + 1, total: selectedFiles.length });
       }
-      await applySimilarity(files, next, session, genre, target, strictnessMode, () => cancelledRef.current, blurLimitFor(genre, target, strictnessMode), profile.keepShare, profile.genres[genre]);
+      await applySimilarity(files, next, session, genre, target, strictnessMode, () => cancelledRef.current, blurLimitFor(genre, target, strictnessMode), profile.genres[genre]);
       if (mountedRef.current && sessionRef.current === session) {
         sessionRef.current = null;
         setCullingMap(next); commitToFiles(next, tr('cull_focus_history'));
@@ -713,19 +713,6 @@ const CullingView: React.FC<CullingViewProps> = ({ files, onSetFiles, addNotific
             })}
           </div>
         </div>
-        <span className="hidden h-5 w-px bg-hairline 2xl:inline-block" aria-hidden />
-        <label className="flex items-center gap-2 text-[11px] font-medium text-ink-400" title={tr('cull_keep_share_hint')}>
-          {tr('cull_keep_share')}
-          <select id="culling-keep-share" value={profile.keepShare} disabled={isRunning}
-            onChange={e => {
-              const next = setKeepShare(Number(e.target.value));
-              setProfile(next);
-              if (mapRef.current.size) void runCulling(genre, true, false, undefined, target, strictnessMode, next);
-            }}
-            className="w-28 rounded-lg border border-hairline bg-elevated px-2 py-1.5 text-xs text-white disabled:opacity-40">
-            {KEEP_SHARES.map(share => <option key={share} value={share}>{share === 1 ? tr('cull_keep_share_all') : `${Math.round(share * 100)} %`}</option>)}
-          </select>
-        </label>
       </>} />
 
       {showFocus ? <div className="flex min-h-0 flex-1 p-2">

@@ -1,7 +1,7 @@
 import type { UploadedFile, CullingResult, CullingGenre, CullingOutputTarget, CullingStrictnessMode, CullingStrictnessLevel } from '../types';
 import { CULLING_ENGINE_VERSION, getEffectiveDecision, recommendCullingStrictness, rescoreCullingResult } from '../utils/cullingEngine';
 import { rank, type GenreProfile } from '../utils/cullingProfile';
-import { MIN_THIN_PHOTOS, standardScores, thin } from '../utils/cullingThin';
+import { REPEAT_LIMIT, repeats, standardScores } from '../utils/cullingThin';
 import type { CullingSession } from './cullingSession';
 
 // The archive audit and interactive culling must use the same series and duplicate checks.
@@ -15,8 +15,7 @@ export async function applySimilarity(
   cancelled: () => boolean = () => false,
   /** Learned from the photographer's own shoots; overrides the strictness level's blur limit. */
   blurLimit?: number,
-  /** Share of the shoot to keep; 1 rejects only defects and copies. The profile adds the photographer's own weights. */
-  keepShare = 1,
+  /** Learned weights only help to choose which frame of a repeated moment stays. */
   profile?: GenreProfile,
 ) {
   const assignments = await session.group(files.flatMap(file => {
@@ -61,16 +60,15 @@ export async function applySimilarity(
     const result = workMap.get(file.id);
     return result?.engineVersion === CULLING_ENGINE_VERSION && result.analysisStatus === 'done' ? [{ id: file.id, result }] : [];
   });
-  if (!(keepShare < 1) || measured.length < MIN_THIN_PHOTOS) return;
   // Defects and frames rejected by hand are already out and cannot stand in for a moment.
   const staying = measured.filter(({ result }) => getEffectiveDecision(result) !== 'reject');
   const scores = standardScores(staying.map(({ result }) => result.finalScore));
   const rows = staying.map(({ result }) => result.metrics.criteria?.values);
   const personal = rows.every(row => !!row) ? standardScores(rank(rows as Parameters<typeof rank>[0], profile)) : scores.map(() => 0);
-  const removed = thin(staying.map(({ result }, i) => ({
+  const removed = repeats(staying.map(({ result }, i) => ({
     time: result.exif?.captureTimeMs, quality: scores[i] + personal[i], luma: result.metrics.signature?.luma,
     locked: !!result.manualDecision || result.intent === 'stack',
-  })), Math.round(measured.length * keepShare));
+  })), REPEAT_LIMIT[selectedStrictnessMode === 'auto' ? 'balanced' : selectedStrictnessMode]);
   for (const i of removed) {
     const { id, result } = staying[i];
     workMap.set(id, rescoreCullingResult({ ...result, seriesExtra: true }, selectedGenre, selectedTarget, effectiveStrictness, blurLimit));

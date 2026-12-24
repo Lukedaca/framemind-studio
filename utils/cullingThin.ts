@@ -1,10 +1,11 @@
-// Thins a shoot down to the share the photographer wants to go through. Defects alone
-// remove only a few percent; the rest of the work is repetition, so of the two closest
-// frames (time against the pace of the shoot, picture similarity) the weaker one goes,
-// again and again until the wanted number stays. Distant moments therefore keep a frame.
+// Finds repetition: frames of one moment, where a better one stays. There is no quota.
+// How much goes follows from the shoot itself: a match shot in bursts loses a lot,
+// a walk with a different picture every minute loses almost nothing.
+
+import type { CullingStrictnessLevel } from '../types';
 
 export interface ThinItem {
-  /** Capture time in ms; when any frame lacks it, the order of the files is used. */
+  /** Capture time in ms. Without it nothing proves the same moment, so the frame stays. */
   time?: number;
   /** Combined quality, comparable within the shoot (standardized). */
   quality: number;
@@ -14,9 +15,15 @@ export interface ThinItem {
   locked?: boolean;
 }
 
-/** Below this size going through the set by eye is faster than any suggestion. */
-export const MIN_THIN_PHOTOS = 12;
-const QUALITY_WEIGHT = 0.3, SIDE = 16;
+/**
+ * Distance (time and unlikeness together) up to which two frames show the same moment.
+ * Measured on 26 shoots: neighbours within half a second differ by 0.19 (median), frames
+ * 40 apart by 0.78; at 1.2 a delivered photo or a frame within 5 s of it stays in 97 %.
+ */
+export const REPEAT_LIMIT: Record<CullingStrictnessLevel, number> = { conservative: 0.8, balanced: 1.2, strict: 1.6 };
+const SIDE = 16;
+/** Seconds: action changes fast, an unchanged picture (portrait, still life) repeats for longer. */
+const FAST = 3, STILL = 20, UNCHANGED = 0.2;
 
 /** Mean and deviation removed, so a change of exposure is not a change of the picture. */
 function normalize(luma: ArrayLike<number> | undefined): Float32Array | null {
@@ -36,32 +43,28 @@ export function standardScores(values: number[]): number[] {
   return values.map(v => sd > 1e-9 && Number.isFinite(v) ? Math.max(-3, Math.min(3, (v - mean) / sd)) : 0);
 }
 
-/** Indices of the frames to leave out so that `count` stay (more when locked frames do not allow it). */
-export function thin(items: ThinItem[], count: number): Set<number> {
-  const n = items.length, removed = new Set<number>();
-  if (n <= Math.max(1, count)) return removed;
-  const timed = items.every(item => Number.isFinite(item.time));
-  const time = items.map((item, i) => timed ? item.time! / 1000 : i);
-  const order = items.map((_, i) => i).sort((a, b) => time[a] - time[b] || a - b);
-  const gaps = order.slice(1).map((id, k) => time[id] - time[order[k]]).sort((a, b) => a - b);
-  const pace = gaps[gaps.length >> 1] + 1;
-  const pictures = items.map(item => normalize(item.luma));
+/** Indices of the frames that only repeat a moment another, better frame keeps. */
+export function repeats(items: ThinItem[], limit: number): Set<number> {
+  const removed = new Set<number>(), pictures = items.map(item => normalize(item.luma));
+  const order = items.map((_, i) => i).filter(i => Number.isFinite(items[i].time) && pictures[i])
+    .sort((a, b) => items[a].time! - items[b].time! || a - b), n = order.length;
   const distance = (a: number, b: number) => {
     if (items[a].locked && items[b].locked) return Infinity;
-    const p = pictures[a], q = pictures[b];
-    let unlike = 1;
-    if (p && q) { let dot = 0; for (let i = 0; i < p.length; i++) dot += p[i] * q[i]; unlike = 1 - dot / p.length; }
-    return Math.log1p((time[b] - time[a]) / pace) + unlike + QUALITY_WEIGHT * Math.min(items[a].quality, items[b].quality);
+    const p = pictures[a]!, q = pictures[b]!;
+    let dot = 0;
+    for (let i = 0; i < p.length; i++) dot += p[i] * q[i];
+    const unlike = 1 - dot / p.length, still = Math.max(0, 1 - unlike / UNCHANGED);
+    return Math.log1p((items[b].time! - items[a].time!) / 1000 / (FAST + (STILL - FAST) * still)) + unlike;
   };
   const next = new Int32Array(n).map((_, k) => k + 1), previous = new Int32Array(n).map((_, k) => k - 1);
   // cost[k]: distance of the k-th frame in time from the next one that stays.
   const cost = new Float64Array(n).fill(Infinity);
   for (let k = 0; k < n - 1; k++) cost[k] = distance(order[k], order[k + 1]);
   // lean-ctx: linear scan per removal, 5,000 photos take a fraction of a second; use a heap when shoots grow tenfold
-  while (n - removed.size > Math.max(1, count)) {
+  for (;;) {
     let k = 0;
     for (let i = 1; i < n; i++) if (cost[i] < cost[k]) k = i;
-    if (cost[k] === Infinity) break;
+    if (!(cost[k] < limit)) break;
     const m = next[k], a = order[k], b = order[m];
     const out = items[a].locked ? m : items[b].locked ? k : items[a].quality < items[b].quality ? k : m;
     removed.add(order[out]); cost[out] = Infinity;
