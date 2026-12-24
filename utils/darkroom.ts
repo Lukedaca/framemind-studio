@@ -24,7 +24,9 @@ export function grade(data:Uint8ClampedArray,w:number,h:number,d:Darkroom,zebra=
         b=base+chroma*unit(2-Math.abs(angle-4));
       }
     }
-    const l=.2126*r+.7152*g+.0722*b,t=l/255,k=Math.min(3,Math.floor(l/64));
+    // HSL can push channels below zero. Extend the first curve segment there instead of
+    // indexing before the curve, which produced NaN and turned saturated colours black.
+    const l=.2126*r+.7152*g+.0722*b,inside=Math.max(0,l),t=inside/255,k=Math.min(3,Math.floor(inside/64));
     const bend=curve[k]+(curve[k+1]-curve[k])*(l-k*64)/(k===3?63:64)-l;
     const split=temperature*.45+.45*(shade*(1-t)**2+tone*4*t*(1-t)+shine*t*t);
     const dist=radial ? Math.hypot(px-w*x/100,py-h*y/100)/(Math.min(w,h)*Math.max(radius,1)/100) : 1;

@@ -77,10 +77,16 @@ try {
       }
       const red = new Uint8ClampedArray([32, 0, 0, 255]);
       grade(red, 1, 1, { band: 0, light: -50 });
+      const blue = new Uint8ClampedArray([0, 0, 200, 255]);
+      grade(blue, 1, 1, { band: 4, light: -50 });
+      const alphaUrl = URL.createObjectURL(normalized);
+      const flat = async format => (await pixels(await applyEditsAndExport(alphaUrl, INITIAL_EDITS, { scale: 1, format, quality: 100 }))).data;
+      const exportedAlpha = { png: (await flat('png'))[3], jpeg: Array.from(await flat('jpeg')) };
+      URL.revokeObjectURL(alphaUrl);
       return {
         worker: Boolean(renderer.worker), comparisons,
         normalizedType: normalized.type, normalizedAlpha: (await pixels(normalized)).data[3],
-        darkenedRed: Array.from(red),
+        darkenedRed: Array.from(red), darkenedBlue: Array.from(blue), exportedAlpha,
       };
     } finally {
       renderer.dispose();
@@ -89,6 +95,12 @@ try {
   });
   console.log(JSON.stringify({ chromium: browser.version(), ...report }, null, 2));
   assert.equal(report.worker, true, 'Worker fallback would invalidate the comparison');
+  assert.equal(report.normalizedType, 'image/png');
+  assert.equal(report.normalizedAlpha, 0, 'Import must keep transparency');
+  assert.equal(report.exportedAlpha.png, 0, 'PNG export must keep transparency');
+  assert.deepEqual(report.exportedAlpha.jpeg, [255, 255, 255, 255], 'JPEG export uses a white backing');
+  assert.deepEqual(report.darkenedRed, [2, 0, 0, 255]);
+  assert.deepEqual(report.darkenedBlue, [0, 0, 170, 255]);
   for (const [name, result] of Object.entries(report.comparisons)) {
     assert.equal(result.sameSize.max, 0, name + ' preview and equal-size PNG differ');
   }
