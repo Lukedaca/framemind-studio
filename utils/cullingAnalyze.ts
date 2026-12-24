@@ -7,6 +7,7 @@ import { PREVIEW_MAX_SIDE, nativeSampleRects, readMetrics, summarizeNativeSample
 import { validateFocusRegions } from './cullingRegions';
 import type { CULLING_SUBJECT_SOURCE } from './cullingAutomatic';
 import { measureDepth } from './cullingDepth';
+import { locateSubject, summarizeSubject } from './cullingSubject';
 import { CRITERIA_VERSION, measureCriteria } from './cullingCriteria';
 import { opticsPlan, summarizeOptics, tileBlur, tileLuma, type MeasuredTile } from './cullingOptics';
 
@@ -95,7 +96,11 @@ export function analyzePixels(source: PixelSource, options: AnalyzeOptions = {})
   catch (error) { options.onWarning?.(`Optical blur measurement failed: ${error instanceof Error ? error.message : String(error)}`); }
   try { metrics.criteria = { version: CRITERIA_VERSION, values: measureCriteria(source, preview) }; }
   catch (error) { options.onWarning?.(`Selection criteria failed: ${error instanceof Error ? error.message : String(error)}`); }
-  try { metrics.depth = measureDepth(source); }
-  catch (error) { options.onWarning?.(`Outline depth measurement failed: ${error instanceof Error ? error.message : String(error)}`); }
+  try {
+    const outlines: { x: number; y: number; blur: number }[] = [];
+    metrics.depth = measureDepth(source, edge => outlines.push({ x: edge.x / W, y: edge.y / H, blur: edge.blur }));
+    const location = regions.length ? undefined : locateSubject(source);
+    if (location) metrics.subject = summarizeSubject(location, outlines);
+  } catch (error) { options.onWarning?.(`Outline measurement failed: ${error instanceof Error ? error.message : String(error)}`); }
   return metrics;
 }

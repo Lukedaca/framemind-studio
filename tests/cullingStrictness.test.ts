@@ -311,6 +311,25 @@ describe('focus behind the subject', () => {
   });
 });
 
+describe('soft subject', () => {
+  const judge = (blur: number, aroundBlur: number, level: CullingStrictnessLevel = 'balanced', target: CullingOutputTarget = 'full',
+    intent: 'standard' | 'motion' = 'standard', edges = 60) => buildCullingResult({ metrics: { ...baseScene(),
+      optics: makeOptics(0.4, 0.4, { subjectTileCount: 0 }), subject: { version: 1, edges, blur, aroundEdges: 80, aroundBlur } } as CullingMetrics,
+    aspectRatio: 1.5, source: 'image' }, 'sport', intent, target, level);
+
+  it('rejects a soft subject although the background is sharp', () => {
+    const result = judge(2, 0.7);
+    expect(result).toMatchObject({ decision: 'reject', rejectionKind: 'technical' });
+    expect(result.reasons).toContain('cull_reason_subject_soft');
+    expect(result.reasons).not.toContain('cull_reason_optics_sharp');
+  });
+
+  it('keeps a sharp subject, softer surroundings, few outlines, small delivery and intended motion', () => {
+    for (const result of [judge(1.1, 0.3), judge(2, 2.1), judge(2, 0.7, 'balanced', 'full', 'standard', 8), judge(2, 0.7, 'balanced', 'web'), judge(2, 0.7, 'balanced', 'full', 'motion')])
+      expect(result.reasons).not.toContain('cull_reason_subject_soft');
+  });
+});
+
 describe('one frame per series', () => {
   const frame = (blur: number) => buildCullingResult({ metrics: { ...baseScene(), optics: makeOptics(blur, blur, { subjectTileCount: 0 }) } as CullingMetrics,
     aspectRatio: 1.5, source: 'image' }, 'sport');

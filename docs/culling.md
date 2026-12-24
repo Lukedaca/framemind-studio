@@ -174,6 +174,26 @@ Měřeno na 26 zakázkách jednoho fotografa (5 515 fotek, 767 vydaných, tedy 1
 S hranicemi zvolenými vždy na 25 zakázkách a použitými na zbylé vyšlo 94 vyřazených,
 z toho 5 vydaných. Limit chybných vyřazení se na toto pravidlo nevztahuje.
 
+**Neostrý hlavní objekt.** Studio najde hlavní objekt podle barvy: hráč se liší od barev
+svého řádku (trávník, reklamy, tribuna tvoří vodorovné pásy) i od nejbližšího okolí.
+Na ostrosti hledání nezávisí, takže najde i rozmazaného hráče. Potom porovná šířku jeho
+obrysů s obrysy okolí. Rozhoduje nejostřejší čtvrtina, na obou stranách je potřeba aspoň
+15 obrysů. Vyřazení navrhne, když má objekt rozmazání aspoň 1,2 px a okolí je ostřejší:
+
+| Přísnost | Okolí ostřejší o | Vyřazeno | Z toho vydaných |
+|---|---|---|---|
+| Opatrný | 0,5 px | 56 | 0 |
+| Vyvážený | 0,3 px | 102 | 2 |
+| Přísný | 0,2 px | 145 | 5 |
+
+Měřeno na náhodných 2 058 fotkách ze stejných 26 zakázek, 286 z nich vydaných. S hranicemi
+zvolenými na 25 zakázkách a použitými na zbylé vyšlo 102 vyřazených, z toho 3 vydané.
+Pro tisk A4 a web se hodnotí zmenšený výstup, takže pravidlo zasáhne méně nebo vůbec.
+Limit chybných vyřazení se na něj nevztahuje.
+
+Není to rozpoznávání osob. Mýlí se hlavně u portrétů s hladkou pletí a u fotek, kde je
+nejvýraznější barva jinde než hlavní objekt. Sady vyhodnocené dřív je potřeba změřit znovu.
+
 **Co samo nevyřazuje.** Přepaly, utopené stíny, nízký kontrast a šum zůstávají důvodem
 ke kontrole. Mezi 100 nejhoršími fotkami archivu podle každého z těchto měření bylo
 5 až 28 vydaných, náhodou by jich bylo 14. Vyřadí se jen prázdný nebo úplně zničený snímek.
@@ -290,6 +310,9 @@ Celé Studio běží bez modelů a bez připojení k internetu. [Připojení a d
 
 Auto, výstup 100 %, 26 zakázek: 166 vyřazených z 5 515 (3,0 %), z toho 8 ze 767
 vydaných (1,0 %). Bez ostření za objektem to bylo 79 a 6.
+
+**Neostrý hlavní objekt** (`utils/cullingSubject.ts`) nově vyřazuje. Na náhodných 2 058 fotkách
+archivu, Vyvážený, výstup 100 %: 164 vyřazených místo 66, z toho 6 vydaných místo 4 (z 286).
 
 ## Změny — 5. prosince 2026: bez modelu, ostření za objektem a automatický výběr
 

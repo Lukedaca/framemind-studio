@@ -46,6 +46,7 @@ try {
     assert.equal(report.desktop.secureContext, true);
   }
   await page.getByRole('button', { name: 'Import 01', exact: true }).click();
+  await page.getByRole('heading', { name: 'Import', level: 1 }).waitFor(); // the start page has its own file input
   const images = await page.evaluate(() => {
     const canvas = document.createElement('canvas'); canvas.width = 1920; canvas.height = 1280;
     const ctx = canvas.getContext('2d');
@@ -135,6 +136,7 @@ try {
   await page.screenshot({ path: fileURLToPath(new URL('culling-local-desktop.png', output)), fullPage: true });
   await writeFile(new URL('culling-local-snapshot.txt', output), await page.locator('body').ariaSnapshot());
   await page.getByRole('button', { name: 'Import 01', exact: true }).click();
+  await page.getByRole('heading', { name: 'Import', level: 1 }).waitFor(); // the start page has its own file input
   await page.locator('input[type=file]').setInputFiles(Array.from({ length: 60 }, (_, i) => file('BURST_' + (i + 10) + '.jpg')));
   await page.getByRole('button', { name: 'Zastavit', exact: true }).click();
   await ready();
