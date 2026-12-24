@@ -121,20 +121,32 @@ pro dekódované porovnání, zůstane ke kontrole. RAW data se tím nevyvoláva
 Náhled a označený motiv navíc používají detail ve dvou měřítkách s korekcí šumu;
 rozpor přidá důvod ke kontrole, nikdy sám nezpůsobí vyřazení.
 
-## Jeden snímek ze série
+## Jakou část sady ponechat
 
-Volba **Ze série nechat jeden snímek** v režimu Celá sada je ve výchozím stavu vypnutá.
-Po zapnutí zůstane ze série snímek s nejvyšším technickým skóre a ostatní Studio navrhne
-vyřadit s důvodem „Ze série zůstává jiný snímek“. Snímek s technickou vadou ani ručně
-vyřazený sérii nezastupuje. Fotka ponechaná klávesou K má přednost. Vypnutí volby návrhy vrátí.
+Volba **Ponechat** v horní liště určuje, kolik fotek má po výběru zůstat: 70, 50, 40, 30
+nebo 20 %, případně **Vše bez vad**. Výchozí je 50 %. Změna se projeví hned bez nového
+měření a návrat na **Vše bez vad** návrhy vrátí. Volba se pamatuje pro další zakázky.
 
-Do série patří podobné záběry blízko sebe a nově i snímky do půl vteřiny od sebe,
-na kterých se hráči nebo fotoaparát pohnuli. Čas bez zlomků vteřiny k tomu nestačí.
+Nejdřív se vyřadí technické vady a ověřené kopie. Zbytek Studio ztenčuje: najde dva
+nejbližší snímky podle času (vůči tempu zakázky), podobnosti obrazu a kvality a vyřadí
+slabší z nich, pořád dokola až na zvolený počet. Kvalita je celkové skóre a osobní váhy
+naučené z vlastních zakázek, pokud existují. Důvod zní „Nad zvolený podíl: poblíž zůstává
+jiný snímek“. Ručně rozhodnuté fotky a snímky se záměrem skládání volba nikdy nevyřadí
+a sady do 11 fotek nechává být. Originály na disku zůstávají beze změny.
 
-Na archivu by volba zvedla počet vyřazených ze 166 na 955 z 5 515. Zároveň by místo
-79 vydaných fotek zůstal jiný snímek téže série: dva snímky vzdálené 0,14 s mají míč
-i souboj jinde a technické skóre nepozná, který okamžik fotograf chce. Hodí se proto
-hlavně pro statické záběry a rychlé třídění.
+Archiv 26 zakázek, 5 515 fotek, 767 vydaných, Auto, výstup 100 %, bez osobních vah:
+
+| Ponechat | Vyřazeno | Vydaná fotka mezi vyřazenými | Zůstala vydaná fotka nebo snímek do 5 s od ní |
+|---|---|---|---|
+| Vše bez vad | 3 % | 1 % | 99,5 % |
+| 70 % | 30 % | 26 % | 98 % |
+| 50 % | 50 % | 48 % | 90 % |
+| 30 % | 70 % | 70 % | 61 % |
+
+Studio tedy drží pokrytí zakázky, ne konkrétní snímek: který ze sousedních záběrů
+fotograf vydá, se z měřených vlastností spolehlivě poznat nedá. Vyzkoušené kombinace
+všech kritérií uhodly vydanou fotku jen o málo lépe než náhoda. Před odevzdáním proto
+stojí za to projít sousedy vybraných snímků.
 
 ## Opakovaný běh
 
@@ -306,7 +318,7 @@ Celé Studio běží bez modelů a bez připojení k internetu. [Připojení a d
 - Auto už samo nevolí Přísný.
 - Limit chybných vyřazení naučený z vlastních zakázek.
 - Ostření za objektem vyřazuje, když ani jinde není snímek plně ostrý.
-- Volba **Ze série nechat jeden snímek** a spolehlivější hledání sérií.
+- Volba **Ze série nechat jeden snímek** (později nahrazená volbou **Ponechat**) a spolehlivější hledání sérií.
 
 Auto, výstup 100 %, 26 zakázek: 166 vyřazených z 5 515 (3,0 %), z toho 8 ze 767
 vydaných (1,0 %). Bez ostření za objektem to bylo 79 a 6.

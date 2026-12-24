@@ -322,7 +322,7 @@ export function deriveTechnicalDecision(metrics: CullingMetrics, finalScore: num
     ...(redundantCopy ? ['cull_reason_redundant_copy'] : []),
     ...(assessBlur && (muchSofterAlternative || muchSofterNativeAlternative) ? ['cull_reason_soft_alternative'] : []),
     ...(softerSelectedAlternative ? ['cull_reason_focus_alternative'] : []),
-    ...(context.duplicateGroupId && context.seriesExtra ? ['cull_reason_series_extra'] : []),
+    ...(context.seriesExtra ? ['cull_reason_series_extra'] : []),
     // Texture energy rejected delivered photos as often as any others; where edge blur
     // was measured, only that measurement may reject.
   ].filter(reason => !optical || !TEXTURE_BLUR_REJECTS.includes(reason));

@@ -30,15 +30,6 @@ try {
   await page.locator('input[type=file]').first().setInputFiles(images.map((image, n) => ({ name: `LIMIT_${n}.png`, mimeType: 'image/png', buffer: Buffer.from(image, 'base64') })));
   await page.getByRole('navigation', { name: 'Fronta fotek' }).waitFor();
   await page.getByRole('button', { name: 'Celá sada', exact: true }).click();
-  // One frame per series is the photographer's choice: off at first and reversible.
-  const single = page.getByRole('checkbox', { name: /Ze série nechat jeden snímek/ });
-  const extras = page.locator('.fm-grid-photos').getByText('Ze série zůstává jiný snímek'), idle = () => page.waitForFunction(() => !document.querySelector('#culling-genre').disabled);
-  await page.getByRole('checkbox', { name: 'Sbalit série (jeden reprezentant)' }).uncheck();
-  assert.equal(await single.isChecked(), false); assert.equal(await extras.count(), 0);
-  await single.check(); await extras.first().waitFor(); assert.equal(await extras.count(), 1);
-  assert.ok(await page.locator('.fm-grid-photos').getByText('Další snímek série').isVisible());
-  if (shot) await page.screenshot({ path: shot.replace(/(\.\w+)$/, '-series$1') });
-  await single.uncheck(); await extras.first().waitFor({ state: 'detached' }); await idle();
   const guard = page.getByTestId('culling-guard'), limit = guard.locator('select');
   await guard.waitFor();
   assert.match(await guard.innerText(), /obecné nastavení/); assert.equal(await limit.isDisabled(), true);

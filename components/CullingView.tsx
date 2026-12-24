@@ -4,7 +4,7 @@ import { CULLING_GENRES, CULLING_INTENTS, CULLING_ENGINE_VERSION, CULLING_STRICT
 import { CULLING_TARGETS, opticsVerdict, outputScale, reliableOptics, OUTPUT_SHARP, OUTPUT_SOFT } from '../utils/cullingOptics';
 import { CullingSession } from '../services/cullingSession';
 import { applySimilarity } from '../services/cullingGroups';
-import { loadProfile, setLossLimit, setOnePerSeries } from '../services/cullingProfileStore';
+import { KEEP_SHARES, loadProfile, setKeepShare, setLossLimit } from '../services/cullingProfileStore';
 import { LOSS_LIMITS, deliveredNeeded, safeguard } from '../utils/cullingSafeguard';
 import { SparklesIcon, StackIcon, XCircleIcon } from './icons';
 import Aperture from './common/Aperture';
@@ -232,7 +232,7 @@ const CullingView: React.FC<CullingViewProps> = ({ files, onSetFiles, addNotific
       if (!cancelledRef.current && sessionRef.current === session) {
         setPhase('grouping');
         await applySimilarity(files, workMap, session, selectedGenre, selectedTarget, selectedStrictnessMode, () => cancelledRef.current,
-          blurLimitFor(selectedGenre, selectedTarget, selectedStrictnessMode, overrideProfile), overrideProfile.onePerSeries);
+          blurLimitFor(selectedGenre, selectedTarget, selectedStrictnessMode, overrideProfile), overrideProfile.keepShare, overrideProfile.genres[selectedGenre]);
       }
     } catch (error) {
       if ((error as Error).name !== 'AbortError' && !cancelledRef.current) { runFailed = true; addNotification(tr('cull_worker_failed'), 'error'); }
@@ -284,7 +284,7 @@ const CullingView: React.FC<CullingViewProps> = ({ files, onSetFiles, addNotific
         next.set(file.id, { ...result, manualDecision: previous?.manualDecision });
         setProgress({ current: index + 1, total: selectedFiles.length });
       }
-      await applySimilarity(files, next, session, genre, target, strictnessMode, () => cancelledRef.current, blurLimitFor(genre, target, strictnessMode), profile.onePerSeries);
+      await applySimilarity(files, next, session, genre, target, strictnessMode, () => cancelledRef.current, blurLimitFor(genre, target, strictnessMode), profile.keepShare, profile.genres[genre]);
       if (mountedRef.current && sessionRef.current === session) {
         sessionRef.current = null;
         setCullingMap(next); commitToFiles(next, tr('cull_focus_history'));
@@ -682,7 +682,7 @@ const CullingView: React.FC<CullingViewProps> = ({ files, onSetFiles, addNotific
             disabled={isRunning || !scored} className={!director && mode === value ? 'is-active' : ''}
             onClick={() => { localStorage.removeItem('fm.director'); setDirector(false); setMode(value); }}>{tr('cull_mode_' + value)}</button>)}
         </div>}
-        {scored > 0 && <span className="hidden h-5 w-px bg-hairline sm:inline-block" aria-hidden />}
+        {scored > 0 && <span className="hidden h-5 w-px bg-hairline 2xl:inline-block" aria-hidden />}
         <div className="flex items-center gap-2">
           <span id="culling-target-label" className="text-[11px] font-medium text-ink-400">{tr('cull_target_label')}</span>
           <div role="radiogroup" aria-labelledby="culling-target-label" className="fm-seg">
@@ -694,7 +694,7 @@ const CullingView: React.FC<CullingViewProps> = ({ files, onSetFiles, addNotific
               }}>{tr('cull_target_' + value)}</button>)}
           </div>
         </div>
-        <span className="hidden h-5 w-px bg-hairline sm:inline-block" aria-hidden />
+        <span className="hidden h-5 w-px bg-hairline 2xl:inline-block" aria-hidden />
         <div className="flex items-center gap-2">
           <span id="culling-strictness-label" className="text-[11px] font-medium text-ink-400">{tr('cull_strict_label')}</span>
           <div role="radiogroup" aria-labelledby="culling-strictness-label" className="fm-seg">
@@ -713,6 +713,19 @@ const CullingView: React.FC<CullingViewProps> = ({ files, onSetFiles, addNotific
             })}
           </div>
         </div>
+        <span className="hidden h-5 w-px bg-hairline 2xl:inline-block" aria-hidden />
+        <label className="flex items-center gap-2 text-[11px] font-medium text-ink-400" title={tr('cull_keep_share_hint')}>
+          {tr('cull_keep_share')}
+          <select id="culling-keep-share" value={profile.keepShare} disabled={isRunning}
+            onChange={e => {
+              const next = setKeepShare(Number(e.target.value));
+              setProfile(next);
+              if (mapRef.current.size) void runCulling(genre, true, false, undefined, target, strictnessMode, next);
+            }}
+            className="w-28 rounded-lg border border-hairline bg-elevated px-2 py-1.5 text-xs text-white disabled:opacity-40">
+            {KEEP_SHARES.map(share => <option key={share} value={share}>{share === 1 ? tr('cull_keep_share_all') : `${Math.round(share * 100)} %`}</option>)}
+          </select>
+        </label>
       </>} />
 
       {showFocus ? <div className="flex min-h-0 flex-1 p-2">
@@ -794,20 +807,6 @@ const CullingView: React.FC<CullingViewProps> = ({ files, onSetFiles, addNotific
                 </label>
                 <p className="text-[11px] leading-snug text-ink-200">{guardText}</p>
               </div>
-            )}
-            {scored > 0 && (
-              <label className="mt-2 block rounded-lg border border-white/10 bg-white/[0.03] px-2.5 py-2 text-[11px] leading-snug text-ink-200 cursor-pointer">
-                <span className="flex items-center gap-2 font-bold">
-                  <input type="checkbox" checked={profile.onePerSeries} disabled={isRunning} className="accent-fm-blue"
-                    onChange={e => {
-                      const next = setOnePerSeries(e.target.checked);
-                      setProfile(next);
-                      void runCulling(genre, true, false, undefined, target, strictnessMode, next);
-                    }} />
-                  {tr('cull_series_one')}
-                </span>
-                <span className="mt-1 block">{tr('cull_series_one_hint')}</span>
-              </label>
             )}
           </div>
 

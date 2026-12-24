@@ -5,11 +5,13 @@ import type { CullingSession } from '../services/cullingSession';
 import {
   buildCullingResult,
   computeSimilarityGroups,
+  getEffectiveDecision,
   recommendCullingStrictness,
   rescoreCullingResult,
   type SimilarityInput,
 } from '../utils/cullingEngine';
 import { readMetrics, summarizeNativeSamples } from '../utils/cullingMetrics';
+import { MIN_THIN_PHOTOS, thin } from '../utils/cullingThin';
 import { summarizeOptics, type MeasuredTile } from '../utils/cullingOptics';
 
 const WIDTH = 128;
@@ -330,38 +332,56 @@ describe('soft subject', () => {
   });
 });
 
-describe('one frame per series', () => {
-  const frame = (blur: number) => buildCullingResult({ metrics: { ...baseScene(), optics: makeOptics(blur, blur, { subjectTileCount: 0 }) } as CullingMetrics,
-    aspectRatio: 1.5, source: 'image' }, 'sport');
-  const run = async (results: Record<string, CullingResult>, order: string[], one: boolean) => {
+describe('share of the shoot to keep', () => {
+  const frame = (blur: number, seconds: number) => buildCullingResult({ metrics: { ...baseScene(), optics: makeOptics(blur, blur, { subjectTileCount: 0 }) } as CullingMetrics,
+    aspectRatio: 1.5, source: 'image', exif: { captureTimeMs: seconds * 1000 } }, 'sport');
+  // Six moments a minute apart, three frames each.
+  const shoot = (change: Record<number, Partial<CullingResult>> = {}, blur: Record<number, number> = {}) =>
+    Object.fromEntries(Array.from({ length: 18 }, (_, i) => [String(i), { ...frame(blur[i] ?? 0.5, Math.floor(i / 3) * 60 + i % 3), ...change[i] }]));
+  const run = async (results: Record<string, CullingResult>, share: number) => {
     const map = new Map(Object.entries(results)), files = Object.keys(results).map(id => ({ id, file: { name: id + '.jpg' } }) as UploadedFile);
-    const session = { verifyDuplicate: async () => false, group: async () => new Map(order.map((id, i) =>
-      [id, { duplicateGroupId: 's', isBestInGroup: i === 0, groupRank: i + 1, groupKind: 'burst', similarityToBest: 0.8 }])) } as unknown as CullingSession;
-    await applySimilarity(files, map, session, 'sport', 'full', 'balanced', undefined, undefined, one);
+    const session = { verifyDuplicate: async () => false, group: async () => new Map() } as unknown as CullingSession;
+    await applySimilarity(files, map, session, 'sport', 'full', 'balanced', undefined, undefined, share);
     return map;
   };
+  const out = (map: Map<string, CullingResult>) => [...map].filter(([, r]) => getEffectiveDecision(r) === 'reject').map(([id]) => Number(id));
 
-  it('is off by default and otherwise leaves the best frame', async () => {
-    const set = { a: frame(0.5), b: frame(0.5), c: frame(0.5) };
-    expect([...(await run(set, ['a', 'b', 'c'], false)).values()].some(r => r.decision === 'reject')).toBe(false);
-    const one = await run(set, ['b', 'a', 'c'], true);
-    expect(one.get('b')!.decision).not.toBe('reject');
-    for (const id of ['a', 'c']) expect(one.get(id)).toMatchObject({ decision: 'reject', rejectionKind: 'series' });
-    // Turning the choice off again leaves no trace.
-    expect((await run(Object.fromEntries(one), ['b', 'a', 'c'], false)).get('a')!.decision).not.toBe('reject');
+  it('keeps the chosen share and a frame of every moment, and leaves no trace when turned off', async () => {
+    const map = await run(shoot(), 1 / 3), rejected = out(map);
+    expect(rejected).toHaveLength(12);
+    for (let m = 0; m < 6; m++) expect(rejected.filter(i => Math.floor(i / 3) === m)).toHaveLength(2);
+    expect(map.get(String(rejected[0]))).toMatchObject({ decision: 'reject', rejectionKind: 'series' });
+    expect(out(await run(Object.fromEntries(map), 1))).toHaveLength(0);
   });
 
-  it('never loses the whole moment: a defective or hand-rejected best frame hands over', async () => {
-    const blurred = await run({ a: frame(2), b: frame(0.5), c: frame(0.5) }, ['a', 'b', 'c'], true);
-    expect(blurred.get('a')!.rejectionKind).toBe('technical');
-    expect(blurred.get('b')!.decision).not.toBe('reject');
-    const byHand = await run({ a: { ...frame(0.5), manualDecision: 'reject' }, b: frame(0.5), c: frame(0.5) }, ['a', 'b', 'c'], true);
-    expect(byHand.get('b')!.decision).not.toBe('reject'); expect(byHand.get('c')!.decision).toBe('reject');
+  it('counts defects first and never lets a defective frame stand in for the moment', async () => {
+    const map = await run(shoot({}, { 0: 2, 1: 2 }), 1 / 3), rejected = out(map);
+    expect(map.get('0')!.rejectionKind).toBe('technical'); expect(map.get('1')!.rejectionKind).toBe('technical');
+    expect(rejected).toHaveLength(12); expect(rejected).not.toContain(2);
   });
 
-  it('respects the frame kept by hand', async () => {
-    const map = await run({ a: frame(0.5), b: frame(0.5), c: { ...frame(0.5), manualDecision: 'keep' } }, ['a', 'b', 'c'], true);
-    expect(map.get('c')!.reasons).not.toContain('cull_reason_series_extra');
-    expect(map.get('a')!.decision).toBe('reject'); expect(map.get('b')!.decision).toBe('reject');
+  it('never removes frames kept by hand or belonging to a stack', async () => {
+    const map = await run(shoot({ 3: { manualDecision: 'keep' }, 4: { manualDecision: 'review' }, 5: { manualDecision: 'keep' }, 6: { intent: 'stack' }, 7: { intent: 'stack' } }), 0.2);
+    for (const id of ['3', '4', '5', '6', '7']) expect(map.get(id)!.reasons).not.toContain('cull_reason_series_extra');
+  });
+
+  it('leaves small sets alone', async () => {
+    expect(out(await run(Object.fromEntries(Object.entries(shoot()).slice(0, MIN_THIN_PHOTOS - 1)), 0.2))).toHaveLength(0);
+  });
+});
+
+describe('thin', () => {
+  it('drops the weaker of the two closest frames', () => {
+    const items = [[0, 1], [1, -1], [100, 0], [200, 0]].map(([time, quality]) => ({ time: time * 1000, quality }));
+    expect([...thin(items, 3)]).toEqual([1]);
+  });
+  it('prefers to keep a different picture taken at the same pace', () => {
+    const a = Array.from({ length: 1024 }, (_, i) => i % 32), b = Array.from({ length: 1024 }, (_, i) => Math.floor(i / 32));
+    expect([...thin([a, b, b, a].map((luma, i) => ({ time: i * 1000, quality: i === 1 ? -1 : 0, luma })), 3)]).toEqual([1]);
+  });
+  it('falls back to file order without capture times and keeps at least one frame', () => {
+    const items = Array.from({ length: 10 }, (_, i) => ({ quality: i === 4 ? 1 : 0, time: i ? i : undefined }));
+    expect(thin(items, 0).size).toBe(9);
+    expect(thin(items.map(item => ({ ...item, locked: true })), 2).size).toBe(0);
   });
 });

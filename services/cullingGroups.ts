@@ -1,5 +1,7 @@
 import type { UploadedFile, CullingResult, CullingGenre, CullingOutputTarget, CullingStrictnessMode, CullingStrictnessLevel } from '../types';
 import { CULLING_ENGINE_VERSION, getEffectiveDecision, recommendCullingStrictness, rescoreCullingResult } from '../utils/cullingEngine';
+import { rank, type GenreProfile } from '../utils/cullingProfile';
+import { MIN_THIN_PHOTOS, standardScores, thin } from '../utils/cullingThin';
 import type { CullingSession } from './cullingSession';
 
 // The archive audit and interactive culling must use the same series and duplicate checks.
@@ -13,8 +15,9 @@ export async function applySimilarity(
   cancelled: () => boolean = () => false,
   /** Learned from the photographer's own shoots; overrides the strictness level's blur limit. */
   blurLimit?: number,
-  /** Suggest rejecting every frame of a series except the best one that is not rejected itself. */
-  onePerSeries = false,
+  /** Share of the shoot to keep; 1 rejects only defects and copies. The profile adds the photographer's own weights. */
+  keepShare = 1,
+  profile?: GenreProfile,
 ) {
   const assignments = await session.group(files.flatMap(file => {
     const r = workMap.get(file.id);
@@ -54,18 +57,22 @@ export async function applySimilarity(
     }
     workMap.set(id, rescoreCullingResult({ ...base, ...assignment, duplicateVerified: verified }, selectedGenre, selectedTarget, effectiveStrictness, blurLimit));
   }
-  if (!onePerSeries) return;
-  const series = new Map<string, [string, CullingResult][]>();
-  for (const entry of workMap) {
-    const id = entry[1].duplicateGroupId;
-    // Frames already rejected for a defect must not stand in for the whole moment.
-    if (id && getEffectiveDecision(entry[1]) !== 'reject') series.set(id, [...(series.get(id) ?? []), entry]);
-  }
-  for (const members of series.values()) {
-    // A frame the photographer kept by hand represents the series before any measured one.
-    const kept = members.filter(([, r]) => r.manualDecision === 'keep');
-    const stays = kept.length ? kept : [members.reduce((best, m) => (m[1].groupRank ?? 0) < (best[1].groupRank ?? 0) ? m : best)];
-    for (const [id, result] of members) if (!stays.some(([stay]) => stay === id))
-      workMap.set(id, rescoreCullingResult({ ...result, seriesExtra: true }, selectedGenre, selectedTarget, effectiveStrictness, blurLimit));
+  const measured = files.flatMap(file => {
+    const result = workMap.get(file.id);
+    return result?.engineVersion === CULLING_ENGINE_VERSION && result.analysisStatus === 'done' ? [{ id: file.id, result }] : [];
+  });
+  if (!(keepShare < 1) || measured.length < MIN_THIN_PHOTOS) return;
+  // Defects and frames rejected by hand are already out and cannot stand in for a moment.
+  const staying = measured.filter(({ result }) => getEffectiveDecision(result) !== 'reject');
+  const scores = standardScores(staying.map(({ result }) => result.finalScore));
+  const rows = staying.map(({ result }) => result.metrics.criteria?.values);
+  const personal = rows.every(row => !!row) ? standardScores(rank(rows as Parameters<typeof rank>[0], profile)) : scores.map(() => 0);
+  const removed = thin(staying.map(({ result }, i) => ({
+    time: result.exif?.captureTimeMs, quality: scores[i] + personal[i], luma: result.metrics.signature?.luma,
+    locked: !!result.manualDecision || result.intent === 'stack',
+  })), Math.round(measured.length * keepShare));
+  for (const i of removed) {
+    const { id, result } = staying[i];
+    workMap.set(id, rescoreCullingResult({ ...result, seriesExtra: true }, selectedGenre, selectedTarget, effectiveStrictness, blurLimit));
   }
 }
