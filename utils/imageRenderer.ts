@@ -1,5 +1,6 @@
 import type { ManualEdits } from '../types';
 import { grade } from './darkroom';
+import { applyTone } from './toneCurve';
 
 export interface RenderOptions {
   scale: number;
@@ -75,75 +76,7 @@ export function renderEdits<C extends EditCanvas>(
       const imageData = ctx.getImageData(0, 0, finalWidth, finalHeight);
       const data = imageData.data;
 
-      const exposureMultiplier = Math.pow(2, edits.brightness / 100);
-      const contrastFactor = (1.015 * (edits.contrast + 100)) / (100 * (1.015 - edits.contrast / 100));
-      const saturationScale = 1 + (edits.saturation / 100);
-      const vibranceScale = 1 + (edits.vibrance / 100);
-      const shadowLift = edits.shadows * 0.8;
-      const highlightRec = -(edits.highlights * 0.8);
-
-      for (let i = 0; i < data.length; i += 4) {
-        let r = data[i];
-        let g = data[i + 1];
-        let b = data[i + 2];
-
-        if (edits.brightness !== 0) {
-            r *= exposureMultiplier;
-            g *= exposureMultiplier;
-            b *= exposureMultiplier;
-        }
-
-        let lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-
-        if (edits.contrast !== 0) {
-            let newLum = 128 + contrastFactor * (lum - 128);
-            newLum = Math.max(0, Math.min(255, newLum));
-            if (lum > 1) {
-                const ratio = newLum / lum;
-                r *= ratio;
-                g *= ratio;
-                b *= ratio;
-                lum = newLum;
-            }
-        }
-
-        if (edits.shadows !== 0 || edits.highlights !== 0) {
-            const normLum = lum / 255;
-            if (edits.shadows !== 0) {
-                const shadowMask = (1.0 - normLum) * (1.0 - normLum);
-                const lift = shadowLift * shadowMask;
-                r += lift; g += lift; b += lift;
-            }
-            if (edits.highlights !== 0) {
-                const highlightMask = normLum * normLum;
-                const recovery = highlightRec * highlightMask;
-                r += recovery; g += recovery; b += recovery;
-            }
-        }
-
-        if (edits.saturation !== 0 || edits.vibrance !== 0) {
-            lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-            let max = Math.max(r, g, b);
-            let min = Math.min(r, g, b);
-            let delta = max - min;
-            let currentSat = (max === 0) ? 0 : delta / max;
-
-            let totalSatMult = saturationScale;
-            if (edits.vibrance !== 0) {
-                const vibFactor = (1 - currentSat);
-                totalSatMult += ((vibranceScale - 1) * vibFactor);
-            }
-
-            r = lum + (r - lum) * totalSatMult;
-            g = lum + (g - lum) * totalSatMult;
-            b = lum + (b - lum) * totalSatMult;
-        }
-
-        data[i] = Math.max(0, Math.min(255, r));
-        data[i + 1] = Math.max(0, Math.min(255, g));
-        data[i + 2] = Math.max(0, Math.min(255, b));
-      }
-
+      applyTone(data, edits);
       if (edits.darkroom || options.zebra) grade(data,finalWidth,finalHeight,edits.darkroom ?? {},options.zebra);
       ctx.putImageData(imageData, 0, 0);
 
