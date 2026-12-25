@@ -55,6 +55,32 @@ describe('desktop export', () => {
     expect(native.writeFile).toHaveBeenCalledWith('C:\\Exports\\edited_x_2.jpg', expect.any(Uint8Array), {createNew:true});
   });
 
+  it('returns the name that was really written', async () => {
+    const directory = await pickDirectoryForSave();
+    expect(await saveBlobToDirectory(directory, new Blob(['photo']), 'IMG_1.jpg')).toBe('IMG_1.jpg');
+    native.exists.mockResolvedValueOnce(true);
+    expect(await saveBlobToDirectory(directory, new Blob(['photo']), 'IMG_1.jpg')).toBe('IMG_1_2.jpg');
+  });
+
+  it('never replaces a file or a folder that is already there in the browser either', async () => {
+    const missing = () => { throw new DOMException('missing', 'NotFoundError'); };
+    const files = new Map<string, string>([['IMG_1.jpg', 'camera original']]);
+    const directory = { getFileHandle: vi.fn(async (name: string, options?: { create?: boolean }) => {
+      if (name === 'IMG_1_2.jpg') throw new DOMException('folder', 'TypeMismatchError');
+      if (!files.has(name) && !options?.create) missing();
+      return { createWritable: async () => ({ write: async (data: Blob) => { files.set(name, await data.text()); }, close: async () => {} }) };
+    }) };
+    expect(await saveBlobToDirectory(directory, new Blob(['preview']), 'IMG_1.jpg')).toBe('IMG_1_3.jpg');
+    expect(files.get('IMG_1.jpg')).toBe('camera original');
+    expect(files.get('IMG_1_3.jpg')).toBe('preview');
+  });
+
+  it('stops when the browser folder cannot be read instead of guessing a name', async () => {
+    const getFileHandle = vi.fn(async () => { throw new DOMException('denied', 'NotAllowedError'); });
+    await expect(saveBlobToDirectory({ getFileHandle }, new Blob(['preview']), 'IMG_1.jpg')).rejects.toMatchObject({ name: 'NotAllowedError' });
+    expect(getFileHandle).toHaveBeenCalledTimes(1);
+  });
+
   it('cancels the whole batch when no directory is selected', async () => {
     native.open.mockResolvedValue(null);
     await expect(pickDirectoryForSave()).rejects.toMatchObject({ name: 'AbortError' });

@@ -2,6 +2,7 @@ import React, { useState, useCallback, useRef, useEffect } from 'react';
 import { UploadIcon } from './icons';
 import Header from './Header';
 import { isRawFile, processRawFile, RAW_EXTENSIONS_STRING } from '../utils/rawProcessor';
+import { pickDirectoryForSave, saveBlobToDirectory, supportsNativeDirectoryPicker, type NativeDirectoryHandle } from '../utils/fileSave';
 import { useTranslation } from '../contexts/LanguageContext';
 
 export interface UploadViewProps {
@@ -14,6 +15,9 @@ export interface UploadViewProps {
   existingCount?: number;
   defaultImportMode?: 'append' | 'replace';
 }
+
+const folderName = (folder: NativeDirectoryHandle) =>
+  'desktopPath' in folder ? folder.desktopPath.split(/[\\/]/).filter(Boolean).pop() : folder.name;
 
 const UploadView: React.FC<UploadViewProps> = ({ 
   onFilesSelected, 
@@ -65,11 +69,12 @@ const UploadView: React.FC<UploadViewProps> = ({
       }
   };
 
-  const convertRawFiles = async (rawFiles: File[], dirHandle: any | null) => {
+  const convertRawFiles = async (rawFiles: File[], folder: NativeDirectoryHandle | null) => {
       const batch = pending ?? rawFiles;
       setPending(null);
       setIsProcessing(true);
       const convertedFiles = new Map<File, File>();
+      const renamed: string[] = [];
       let errors = 0;
 
       for (let i = 0; i < rawFiles.length; i++) {
@@ -78,11 +83,9 @@ const UploadView: React.FC<UploadViewProps> = ({
           try {
               const convertedFile = await processRawFile(file);
 
-              if (dirHandle) {
-                  const fh = await dirHandle.getFileHandle(convertedFile.name, { create: true });
-                  const writable = await fh.createWritable();
-                  await writable.write(convertedFile);
-                  await writable.close();
+              if (folder) {
+                  const name = await saveBlobToDirectory(folder, convertedFile, convertedFile.name);
+                  if (name !== convertedFile.name) renamed.push(name);
               }
 
               convertedFiles.set(file, convertedFile);
@@ -100,11 +103,12 @@ const UploadView: React.FC<UploadViewProps> = ({
       if (convertedFiles.size > 0) {
           if (addNotification) {
               addNotification(
-                  dirHandle
-                  ? `${convertedFiles.size} RAW → JPEG · ${dirHandle.name}/`
+                  folder
+                  ? `${convertedFiles.size} RAW → JPEG · ${folderName(folder)}/`
                   : `${convertedFiles.size} RAW → JPEG`,
                   'info'
               );
+              if (renamed.length) addNotification(`${t.upload_raw_renamed} ${renamed.slice(0, 3).join(', ')}${renamed.length > 3 ? `… (${renamed.length})` : ''}`, 'info');
           }
       } else if (errors > 0) {
           if (addNotification) {
@@ -120,16 +124,15 @@ const UploadView: React.FC<UploadViewProps> = ({
   // Klik na tlačítko = čerstvá user activation, tady už picker projde.
   const handleConvertWithFolder = async () => {
       if (!pendingRawFiles) return;
-      let dirHandle: any;
+      let folder: NativeDirectoryHandle;
       try {
-          // @ts-ignore - File System Access API
-          dirHandle = await window.showDirectoryPicker({ mode: 'readwrite' });
+          folder = await pickDirectoryForSave();
       } catch (e: any) {
           if (e.name === 'AbortError') return; // zrušeno uživatelem, mezikrok zůstává
           if (addNotification) addNotification('Nepodařilo se otevřít složku.', 'error');
           return;
       }
-      await convertRawFiles(pendingRawFiles, dirHandle);
+      await convertRawFiles(pendingRawFiles, folder);
   };
 
   const handleConvertOnly = () => {
@@ -137,8 +140,7 @@ const UploadView: React.FC<UploadViewProps> = ({
       convertRawFiles(pendingRawFiles, null);
   };
 
-  // @ts-ignore - File System Access API
-  const folderPickerSupported = typeof window !== 'undefined' && !!window.showDirectoryPicker;
+  const folderPickerSupported = supportsNativeDirectoryPicker();
 
   const handleDrop = (e: React.DragEvent<HTMLDivElement>) => {
     e.preventDefault();
