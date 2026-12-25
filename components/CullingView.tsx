@@ -196,9 +196,12 @@ const CullingView: React.FC<CullingViewProps> = ({ files, onSetFiles, addNotific
             const result = await worker.score(analysis, selectedGenre, overrideIntent ?? previous?.intent ?? intent, selectedTarget, initialStrictness);
             workMap.set(file.id, { ...result, manualDecision: workMap.get(file.id)?.manualDecision });
           } catch (error) {
-            if ((error as Error).name === 'AbortError' || cancelledRef.current) throw error;
+            // Without a working measurement the rest would only be marked unreadable.
+            if ((error as Error).name === 'AbortError' || cancelledRef.current || worker.failed) throw error;
             failed += 1;
-            workMap.set(file.id, {
+            // A failed remeasurement does not erase what is already known about the photo.
+            const known = workMap.get(file.id);
+            if (known?.engineVersion !== CULLING_ENGINE_VERSION || known.analysisStatus !== 'done') workMap.set(file.id, {
               metrics: { hash: '', meanLuma: 0, sharpnessScore: 0, exposureScore: 0, highlightClipping: 0,
                 shadowClipping: 0, contrastScore: 0, noiseScore: 0, compositionScore: 0, nativeSharpness: 0 },
               finalScore: 0, decision: 'review', manualDecision: workMap.get(file.id)?.manualDecision,

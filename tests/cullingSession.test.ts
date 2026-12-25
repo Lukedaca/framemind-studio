@@ -23,16 +23,34 @@ describe('owned local culling worker', () => {
     await expect(session.analyze(image())).rejects.toMatchObject({ name: 'AbortError' });
     session.close(); expect(FakeWorker.instances[0].terminate).toHaveBeenCalledTimes(1);
   });
-  it('worker faults reject waiting callers and timeout terminates a stalled decode', async () => {
-    const session = new CullingSession();
-    const pending = session.analyze(image());
-    const rejected = expect(pending).rejects.toThrow('decoder crashed');
-    FakeWorker.instances[0].onerror!({ message: 'decoder crashed' }); await rejected;
+  it('starts a new worker after a fault and repeats the photo once', async () => {
+    const session = new CullingSession(), pending = session.analyze(image());
+    FakeWorker.instances[0].onerror!({ message: 'decoder crashed' });
     expect(FakeWorker.instances[0].terminate).toHaveBeenCalled();
-    vi.useFakeTimers(); const stalled = new CullingSession();
-    const timedOut = expect(stalled.analyze(image())).rejects.toThrow('timed out');
-    await vi.advanceTimersByTimeAsync(60_000); await timedOut;
-    expect(FakeWorker.instances[1].terminate).toHaveBeenCalled();
+    await vi.waitFor(() => expect(FakeWorker.instances).toHaveLength(2));
+    const retry = FakeWorker.instances[1], request = retry.postMessage.mock.calls[0][0];
+    retry.onmessage!({ data: { id: request.id, value: { source: 'image' } } });
+    await expect(pending).resolves.toMatchObject({ source: 'image' }); session.close();
+  });
+  it('gives up on a photo that breaks two workers but measures the next one', async () => {
+    const session = new CullingSession(), rejected = expect(session.analyze(image())).rejects.toThrow('decoder crashed');
+    FakeWorker.instances[0].onerror!({ message: 'decoder crashed' });
+    await vi.waitFor(() => expect(FakeWorker.instances).toHaveLength(2));
+    FakeWorker.instances[1].onerror!({ message: 'decoder crashed' }); await rejected;
+    const next = session.analyze(image()), worker = FakeWorker.instances.at(-1)!;
+    expect(worker.terminate).not.toHaveBeenCalled();
+    worker.onmessage!({ data: { id: worker.postMessage.mock.calls[0][0].id, value: { source: 'image' } } });
+    await expect(next).resolves.toMatchObject({ source: 'image' }); session.close();
+  });
+  it('terminates a stalled decode and ends the run when no worker survives', async () => {
+    vi.useFakeTimers(); const stalled = new CullingSession(), all: Promise<unknown>[] = [];
+    for (let photo = 0; photo < 3; photo++) {
+      const lost = expect(stalled.analyze(image())).rejects.toThrow(photo < 2 ? 'timed out' : /timed out|keeps failing/);
+      await vi.advanceTimersByTimeAsync(120_000); await lost; all.push(lost);
+    }
+    expect(stalled.failed).toBe(true);
+    await expect(stalled.analyze(image())).rejects.toThrow();
+    for (const worker of FakeWorker.instances) expect(worker.terminate).toHaveBeenCalled();
   });
   it('keeps RAW pixel preview separate from original metadata input', async () => {
     const original = new File(['raw'], 'a.CR2'), preview = image();

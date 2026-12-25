@@ -1,5 +1,5 @@
 import type { UploadedFile, CullingResult, CullingGenre, CullingOutputTarget, CullingStrictnessMode, CullingStrictnessLevel } from '../types';
-import { CULLING_ENGINE_VERSION, getEffectiveDecision, recommendCullingStrictness, rescoreCullingResult } from '../utils/cullingEngine';
+import { CULLING_ENGINE_VERSION, getEffectiveDecision, recommendCullingStrictness, rescoreCullingResult, subjectBlur } from '../utils/cullingEngine';
 import { rank, type GenreProfile } from '../utils/cullingProfile';
 import { REPEAT_LIMIT, repeats, standardScores } from '../utils/cullingThin';
 import type { CullingSession } from './cullingSession';
@@ -44,7 +44,7 @@ export async function applySimilarity(
     const { duplicateGroupId, isBestInGroup, groupRank, groupKind, similarityToBest, relativeSharpness, scoreGap,
       referenceDetailConfidence, relativeNativeSharpness, referenceNativeSharpness, duplicateVerified,
       focusComparisonVerified, relativeFocusSharpness, referenceFocusSharpness,
-      opticalSeriesBlur, referenceOpticalBlur, opticalSeriesRatio, seriesExtra, ...base } = result;
+      opticalSeriesBlur, referenceOpticalBlur, opticalSeriesRatio, seriesExtra, repeatOf, ...base } = result;
     const assignment = assignments.get(id);
     let verified = false;
     if (assignment?.groupKind === 'near-duplicate' && assignment.isBestInGroup === false && (assignment.similarityToBest ?? 0) >= 0.965) {
@@ -56,21 +56,38 @@ export async function applySimilarity(
     }
     workMap.set(id, rescoreCullingResult({ ...base, ...assignment, duplicateVerified: verified }, selectedGenre, selectedTarget, effectiveStrictness, blurLimit));
   }
-  const measured = files.flatMap(file => {
-    const result = workMap.get(file.id);
-    return result?.engineVersion === CULLING_ENGINE_VERSION && result.analysisStatus === 'done' ? [{ id: file.id, result }] : [];
-  });
+  markRepeats(files, workMap, selectedGenre, selectedStrictnessMode, profile);
+}
+
+/** Marks frames that only repeat a moment. With `only`, all other frames stay as they are. */
+function markRepeats(files: UploadedFile[], map: Map<string, CullingResult>, genre: CullingGenre, mode: CullingStrictnessMode, profile?: GenreProfile, only?: Set<string>) {
   // Defects and frames rejected by hand are already out and cannot stand in for a moment.
-  const staying = measured.filter(({ result }) => getEffectiveDecision(result) !== 'reject');
+  const staying = files.flatMap(({ id, file }) => {
+    const result = map.get(id);
+    return result?.engineVersion === CULLING_ENGINE_VERSION && result.analysisStatus === 'done' && getEffectiveDecision(result) !== 'reject' ? [{ id, name: file.name, result }] : [];
+  });
   const scores = standardScores(staying.map(({ result }) => result.finalScore));
   const rows = staying.map(({ result }) => result.metrics.criteria?.values);
   const personal = rows.every(row => !!row) ? standardScores(rank(rows as Parameters<typeof rank>[0], profile)) : scores.map(() => 0);
-  const removed = repeats(staying.map(({ result }, i) => ({
-    time: result.exif?.captureTimeMs, quality: scores[i] + personal[i], luma: result.metrics.signature?.luma,
-    locked: !!result.manualDecision || result.intent === 'stack',
-  })), REPEAT_LIMIT[selectedStrictnessMode === 'auto' ? 'balanced' : selectedStrictnessMode]);
-  for (const i of removed) {
+  const removed = repeats(staying.map(({ id, name, result }, i) => ({
+    time: result.exif?.captureTimeMs, name, quality: scores[i] + personal[i], luma: result.metrics.signature?.luma,
+    blur: subjectBlur(result.metrics, result.target ?? 'full'),
+    locked: !!result.manualDecision || result.intent === 'stack' || (only && !only.has(id)),
+  })), REPEAT_LIMIT[mode === 'auto' ? 'balanced' : mode]);
+  for (const [i, stays] of removed) {
     const { id, result } = staying[i];
-    workMap.set(id, rescoreCullingResult({ ...result, seriesExtra: true }, selectedGenre, selectedTarget, effectiveStrictness, blurLimit));
+    map.set(id, rescoreCullingResult({ ...result, seriesExtra: true, repeatOf: staying[stays].id }, genre, result.target, result.strictness, result.blurLimit));
   }
+}
+
+/** A frame rejected by hand cannot stand for its moment: the frames it replaced are judged again, nothing else changes. */
+export function releaseRepeats(files: UploadedFile[], map: Map<string, CullingResult>, genre: CullingGenre, mode: CullingStrictnessMode, profile?: GenreProfile): Map<string, CullingResult> {
+  const next = new Map(map), released = new Set<string>();
+  for (const [id, result] of map) {
+    if (!result.repeatOf || (map.has(result.repeatOf) && getEffectiveDecision(map.get(result.repeatOf)) !== 'reject')) continue;
+    released.add(id);
+    next.set(id, rescoreCullingResult({ ...result, seriesExtra: undefined, repeatOf: undefined }, genre, result.target, result.strictness, result.blurLimit));
+  }
+  if (released.size) markRepeats(files, next, genre, mode, profile, released);
+  return next;
 }
