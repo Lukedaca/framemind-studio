@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyFileEdits, createHistory, historyReducer, HISTORY_LIMIT, INITIAL_EDITS } from '../utils/editorHistory';
+import { applyFileEdits, applyLook, createHistory, historyReducer, HISTORY_LIMIT, INITIAL_EDITS } from '../utils/editorHistory';
 import type { UploadedFile } from '../types';
 
 const original = new File([new Uint8Array([12, 34, 56])], 'photo.jpg', { type: 'image/jpeg' });
@@ -45,5 +45,40 @@ describe('nondestructive editor history', () => {
     history = historyReducer(history, { type: 'REPLACE', payload: createHistory([]) });
     expect(history.past).toHaveLength(0);
     expect(historyReducer(history, { type: 'UNDO' }).present.state).toEqual([]);
+  });
+});
+
+describe('look of one photo for the whole set', () => {
+  const source = { ...INITIAL_EDITS, brightness: 20, sharpness: 15, aspectRatio: 1, cropRect: { x: 1, y: 2, width: 3, height: 4 },
+    darkroom: { temperature: 30, tint: -5, black: 4, white: 9, haze: 12, red: 1, green: 2, blue: 3, low: 5, mid: 6, high: 7,
+      hue: 10, sat: 11, light: 12, band: 4, shade: 13, tone: 14, shine: 15, radial: 60, gradient: 40, x: 20, y: 30, radius: 70 } };
+
+  it('carries light, colour, curves, HSL and toning, but nothing tied to a place in the picture', () => {
+    const { radial, gradient, x, y, radius, ...global } = source.darkroom;
+    const result = applyLook(source);
+    expect(result).toMatchObject({ brightness: 20, sharpness: 15 });
+    expect(result.darkroom).toEqual(global);
+    expect(result.cropRect).toBeUndefined(); expect(result.aspectRatio).toBeUndefined();
+  });
+
+  it('leaves crop, watermark and local light of every photo as they are', () => {
+    const watermark = { ...INITIAL_EDITS.watermark!, enabled: true, text: 'Studio' };
+    const own = { ...INITIAL_EDITS, watermark, cropRect: { x: 9, y: 9, width: 9, height: 9 }, darkroom: { radial: 25, x: 0, temperature: -80, sat: 50 } };
+    const result = applyLook({ ...INITIAL_EDITS, darkroom: { temperature: 30 } }, own);
+    expect(result).toMatchObject({ watermark, cropRect: own.cropRect });
+    expect(result.darkroom).toEqual({ temperature: 30, radial: 25, x: 0 });
+  });
+
+  it('clears an older look and does not mark an untouched photo as edited', () => {
+    expect(applyLook(INITIAL_EDITS, { ...INITIAL_EDITS, contrast: 40, darkroom: { mid: 20 } })).toMatchObject({ contrast: 0, darkroom: undefined });
+    expect(applyLook({ ...INITIAL_EDITS, darkroom: { radial: 60, tint: 0 } }).darkroom).toBeUndefined();
+  });
+
+  it('is one step back for the whole set', () => {
+    const set = ['a', 'b', 'c'].map(id => ({ ...photo, id })), start = createHistory(set);
+    const state = applyFileEdits(set, Object.fromEntries(set.map(file => [file.id, applyLook(source, file.edits)])));
+    const edited = historyReducer(start, { type: 'SET', payload: { state, actionName: 'Whole set' } });
+    expect(edited.present.state.every(file => file.edits?.darkroom?.temperature === 30)).toBe(true);
+    expect(historyReducer(edited, { type: 'UNDO' }).present.state).toBe(set);
   });
 });
