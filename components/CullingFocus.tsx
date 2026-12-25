@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { CullingDecision, CullingOutputTarget, CullingResult, UploadedFile } from '../types';
-import { CULLING_ENGINE_VERSION, getEffectiveDecision, subjectBlur } from '../utils/cullingEngine';
+import { CULLING_ENGINE_VERSION, getEffectiveDecision, subjectBlur, subjectNotSharp } from '../utils/cullingEngine';
 import { CLEARLY_SHARPER } from '../utils/cullingThin';
 import { opticsVerdict, outputScale, reliableOptics, OUTPUT_SHARP, OUTPUT_SOFT } from '../utils/cullingOptics';
 
@@ -88,7 +88,8 @@ function explain(result: CullingResult | undefined, target: CullingOutputTarget,
   } else if (result.reasons.includes('cull_reason_severe_exposure')) {
     sentence = tr('cull_focus_s_exposure').replace('{target}', name);
   } else if (reliableOptics(result.metrics.optics)) {
-    const kind = opticsVerdict(result.metrics.optics, target).kind;
+    const measured = opticsVerdict(result.metrics.optics, target).kind;
+    const kind = /-sharp$/.test(measured) && subjectNotSharp(result.metrics, target) ? 'subject-soft' : measured;
     sentence = tr({
       'subject-sharp': 'cull_focus_s_sharp',
       'frame-sharp': 'cull_focus_s_frame_sharp',
@@ -135,7 +136,7 @@ const CullingFocus: React.FC<CullingFocusProps> = props => {
   const optics = result?.engineVersion === CULLING_ENGINE_VERSION && result.analysisStatus === 'done' && reliableOptics(result.metrics.optics) ? result.metrics.optics! : undefined;
   const scale = optics ? outputScale(target, optics.sourceWidth, optics.sourceHeight) : 1;
   const verdict = optics ? opticsVerdict(optics, target) : undefined;
-  const sharpLabel = verdict?.sharpUpTo === undefined ? null : verdict.sharpUpTo >= Math.max(optics!.sourceWidth, optics!.sourceHeight)
+  const sharpLabel = verdict?.sharpUpTo === undefined || subjectNotSharp(result!.metrics, target) ? null : verdict.sharpUpTo >= Math.max(optics!.sourceWidth, optics!.sourceHeight)
     ? tr('cull_focus_sharp_full') : tr('cull_focus_sharp_to').replace('{px}', verdict.sharpUpTo.toLocaleString('cs-CZ'));
   const exifLabel = formatExifStrip(result?.exif);
   const seriesIndex = file && seriesMembers.length > 1 ? seriesMembers.findIndex(m => m.id === file.id) + 1 : 0;

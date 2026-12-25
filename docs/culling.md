@@ -32,6 +32,7 @@ Zpět obnoví předchozí sadu. Hvězdičky jsou samostatné návrhy.
 1. Po importu více fotek se otevře **Výběr** a místní
    analýza se spustí sama. Tlačítkem **Zastavit** přerušíte měření a už hotové
    výsledky zůstanou v sadě.
+   Když měření na některé fotce spadne, Studio ho obnoví, fotku zkusí ještě jednou a pokračuje dalšími.
    Žánrový profil je volitelný a mění váhy technických metrik.
 2. Po měření se otevře **Fotka po fotce**. **K** znamená ponechat,
    **R** zkontrolovat a **X** vyřadit. Volba se uloží a posune na další snímek;
@@ -126,27 +127,42 @@ rozpor přidá důvod ke kontrole, nikdy sám nezpůsobí vyřazení.
 Kromě vad a ověřených kopií Studio navrhne vyřadit snímky, které jen opakují stejný
 okamžik. Nemá žádnou kvótu ani cílový počet: kolik fotek odejde, plyne z obsahu zakázky.
 
-Stejný okamžik určuje čas pořízení a podobnost obrazu dohromady. Rychle se měnící záběr
-platí za opakování jen pár vteřin, téměř nezměněný obraz (portrét, zátiší) i desítky vteřin.
-Ze dvou nejbližších snímků odejde ten s nižší kvalitou a porovnání pokračuje, dokud nějaké
-opakování zbývá. Kvalita je celkové skóre ze všech kritérií, případně i naučené osobní váhy.
-Snímek s technickou vadou ani ručně vyřazený okamžik nezastupuje. Ručně rozhodnuté fotky
-a snímky se záměrem skládání se jako opakování nevyřazují. Snímek bez času pořízení také ne,
-protože stejný okamžik u něj nejde doložit. Důvod zní „Opakuje stejný okamžik: zůstává
-lepší snímek“. Originály na disku zůstávají beze změny.
+Snímek odejde jen tehdy, když se přímo podobá snímku, který místo něj zůstává. Studio začne
+nejlepším snímkem, ponechá ho a jako opakování označí jen záběry blízké časem i obrazem. Pak
+pokračuje dalším nejlepším ze zbylých. Každý vyřazený snímek tak má konkrétní protějšek.
+
+- **S časem pořízení** smí být protějšek nejvýš 5 s daleko (Přísný 10 s) a obraz se musí shodovat.
+- **Bez času pořízení** (některé exporty ho v souboru nemají) rozhoduje podobnost obrazu a vzdálenost
+  čísel v názvu souboru, včetně přechodu z 9999 na 0001. Studio na takové fotky upozorní, protože
+  se tu mýlí častěji. Bez času i bez čísla v názvu opakování určit nejde.
+
+Kvalita je celkové skóre ze všech kritérií, případně i naučené osobní váhy. Když má podobný snímek
+hlavní objekt výrazně ostřejší (aspoň o 0,3 px na výstupu), zůstane on. Menší rozdíl nic neznamená.
+Snímek s technickou vadou ani ručně vyřazený okamžik nezastupuje: když snímek, který okamžik
+zastupoval, vyřadíte ručně, vrátí se jiný. Ručně rozhodnuté fotky a snímky se záměrem skládání
+se jako opakování nevyřazují. Originály na disku zůstávají beze změny.
+
+**Prohodit.** Ve Fotce po fotce je vyřazené opakování vidět vedle snímku, který zůstává. Klávesa
+**P** nebo tlačítko **Prohodit** je vymění, stejně v detailu 1:1 (**Z**). Druhé stisknutí nebo
+Ctrl+Z výměnu vrátí. Ostatních okamžiků se výměna nedotkne.
 
 Jak blízké snímky se berou jako opakování, řídí **Přísnost**; Auto používá střední hodnotu.
-Archiv 26 sportovních zakázek, 5 515 fotek, 767 vydaných, výstup 100 %, bez osobních vah:
+Archiv 26 zakázek, z toho 20 sportovních, 5 515 fotek, 767 vydaných, výstup 100 %, bez osobních vah,
+všechny s časem pořízení:
 
 | Přísnost | Vyřazeno celkem | Jednotlivé zakázky (nejméně / střed / nejvíc) | Vydaná fotka mezi vyřazenými | Zůstala vydaná fotka nebo snímek do 5 s od ní |
 |---|---|---|---|---|
-| Opatrný | 33 % | 7 / 25 / 53 % | 28 % | 99 % |
-| Auto | 45 % | 14 / 39 / 64 % | 40 % | 97 % |
-| Přísný | 54 % | 21 / 49 / 72 % | 50 % | 92 % |
+| Opatrný | 24 % | 5 / 20 / 40 % | 21 % | 99,9 % |
+| Auto | 37 % | 7 / 32 / 58 % | 32 % | 99,3 % |
+| Přísný | 47 % | 21 / 45 / 66 % | 42 % | 92 % |
+
+Když se u stejných fotek čas zakryje, vyřadí střední nastavení jako opakování 24 % sportovních a 34 %
+ostatních snímků. Vydaná fotka nebo snímek do 5 s od ní zůstane v 98 % a 84 % případů.
 
 Který ze sousedních záběrů téhož okamžiku fotograf nakonec vydá, se z měřených vlastností
-spolehlivě poznat nedá. Vyzkoušené kombinace všech kritérií to uhodly jen o málo lépe než
-náhoda. Jiné žánry než sport na archivu změřené nejsou.
+spolehlivě poznat nedá. Skóre to uhodlo zhruba v polovině dvojic, tedy jako náhoda. Výrazně
+ostřejší objekt měl vydaný snímek ve 32 ze 48 dvojic. Proto je vedle sebe vidět obojí a poslední slovo
+má fotograf.
 
 ## Opakovaný běh
 
@@ -202,6 +218,9 @@ Měřeno na náhodných 2 058 fotkách ze stejných 26 zakázek, 286 z nich vyda
 zvolenými na 25 zakázkách a použitými na zbylé vyšlo 102 vyřazených, z toho 3 vydané.
 Pro tisk A4 a web se hodnotí zmenšený výstup, takže pravidlo zasáhne méně nebo vůbec.
 Limit chybných vyřazení se na něj nevztahuje.
+
+Objekt s rozmazáním nad 1,2 px Studio neoznačí za ostrý. Od 1,5 px snímek pošle ke kontrole, i když
+okolí ostřejší není. Samo ho kvůli tomu nevyřadí: takové fotky byly vydané stejně často jako jiné.
 
 Není to rozpoznávání osob. Mýlí se hlavně u portrétů s hladkou pletí a u fotek, kde je
 nejvýraznější barva jinde než hlavní objekt. Sady vyhodnocené dřív je potřeba změřit znovu.

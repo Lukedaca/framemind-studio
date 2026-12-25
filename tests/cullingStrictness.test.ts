@@ -8,6 +8,7 @@ import {
   getEffectiveDecision,
   recommendCullingStrictness,
   rescoreCullingResult,
+  subjectNotSharp,
   type SimilarityInput,
 } from '../utils/cullingEngine';
 import { readMetrics, summarizeNativeSamples } from '../utils/cullingMetrics';
@@ -341,6 +342,8 @@ describe('subject that may be soft', () => {
   it('never calls a soft subject sharp and asks when it is clearly soft', () => {
     expect(judge(1).reasons).toContain('cull_reason_optics_sharp');
     expect(judge(1.3).reasons).not.toContain('cull_reason_optics_sharp'); expect(judge(1.3).risks).not.toContain('cull_risk_subject_soft');
+    expect([1, 1.3, 1.6].map(blur => subjectNotSharp(judge(blur).metrics, 'full'))).toEqual([false, true, true]);
+    expect(subjectNotSharp(judge(1.6).metrics, 'web')).toBe(false); // small delivery hides it
     expect(judge(1.6)).toMatchObject({ decision: 'review' }); expect(judge(1.6).risks).toContain('cull_risk_subject_soft');
   });
 });

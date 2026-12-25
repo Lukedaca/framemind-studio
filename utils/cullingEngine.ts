@@ -158,6 +158,8 @@ export function subjectBlur(metrics: CullingMetrics, target: CullingOutputTarget
   if (!subject || subject.version !== 1 || !(subject.edges >= SUBJECT_MIN_EDGES) || !Number.isFinite(subject.blur)) return undefined;
   return subject.blur! * (optics ? outputScale(target, optics.sourceWidth, optics.sourceHeight) : 1);
 }
+/** A sharp place elsewhere in the frame does not make a photo with a soft subject sharp. */
+export const subjectNotSharp = (metrics: CullingMetrics, target: CullingOutputTarget) => (subjectBlur(metrics, target) ?? 0) > SUBJECT_SHARP;
 export function softSubject(subject: CullingMetrics['subject'], scale: number, strictness: CullingStrictnessLevel): boolean {
   if (!subject || subject.version !== 1 || !(subject.edges >= SUBJECT_MIN_EDGES) || !(subject.aroundEdges >= SUBJECT_MIN_EDGES)) return false;
   const own = subject.blur! * scale, around = subject.aroundBlur! * scale, limit = SUBJECT_LIMITS[strictness];
@@ -293,7 +295,7 @@ export function deriveTechnicalDecision(metrics: CullingMetrics, finalScore: num
     const nativeOptical = optics(metrics, 'full');
     if (automaticBlur && (nativeOptical?.kind === 'subject-sharp' || nativeOptical?.kind === 'frame-sharp'))
       risks.push('cull_risk_sharpness_conflict');
-    else if (!focusBehind && !subjectSoft && ownBlur <= SUBJECT_SHARP) reasons.push('cull_reason_optics_sharp');
+    else if (!focusBehind && !subjectSoft && !(ownBlur > SUBJECT_SHARP)) reasons.push('cull_reason_optics_sharp');
   } else if (optical && !opticalMotionReject && !opticalMotionReview) {
     risks.push(optical.kind === 'focus-elsewhere' ? 'cull_risk_optics_focus_elsewhere' : 'cull_risk_optics_soft');
   }
