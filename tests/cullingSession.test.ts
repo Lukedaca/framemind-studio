@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CullingSession } from '../services/cullingSession';
-import type { UploadedFile } from '../types';
+import type { CullingResult, UploadedFile } from '../types';
+import { CULLING_ENGINE_VERSION } from '../utils/cullingEngine';
+import { MEASUREMENT_VERSION } from '../utils/cullingProtocol';
 class FakeWorker {
   static instances: FakeWorker[] = [];
   onmessage: ((event: { data: unknown }) => void) | null = null;
@@ -78,6 +80,21 @@ describe('owned local culling worker', () => {
     await expect(fresh).resolves.toMatchObject({ aspectRatio: 2 });
     resumed.close();
     await expect(resumed.analyze(source)).rejects.toMatchObject({ name: 'AbortError' });
+  });
+  it('takes the measurement saved with the photo after a restart, unless it is old, unfinished or of other regions', async () => {
+    const region = { x: 0.1, y: 0.1, width: 0.1, height: 0.1 };
+    const saved = { engineVersion: CULLING_ENGINE_VERSION, analysisStatus: 'done', source: 'image', aspectRatio: 1.5, exif: { iso: 800 },
+      focusRegion: region, focusRegions: [region], metrics: { measured: MEASUREMENT_VERSION }, finalScore: 90, decision: 'keep' } as unknown as CullingResult;
+    const photo = (culling: Partial<CullingResult>) => ({ ...image(), culling: { ...saved, ...culling } as CullingResult });
+    const session = new CullingSession(), worker = FakeWorker.instances[0];
+    const analysis = await session.analyze(photo({}));
+    expect(worker.postMessage).not.toHaveBeenCalled();
+    expect(analysis).toEqual({ metrics: saved.metrics, focusRegion: region, focusRegions: [region], aspectRatio: 1.5, source: 'image', exif: { iso: 800 } });
+    const measured = [session.analyze(photo({ metrics: {} as CullingResult['metrics'] })), session.analyze(photo({ engineVersion: 'local-1.0' })),
+      session.analyze(photo({ analysisStatus: 'error' })), session.analyze(photo({ source: 'embedded-jpeg-preview' })), session.analyze(photo({}), false, []), session.analyze(photo({}), true)];
+    expect(worker.postMessage).toHaveBeenCalledTimes(measured.length);
+    const cancelled = Promise.all(measured.map(m => expect(m).rejects.toMatchObject({ name: 'AbortError' })));
+    session.close(); await cancelled;
   });
   it('forced remeasurement bypasses completed measurements', async () => {
     const source = image(), session = new CullingSession(), worker = FakeWorker.instances[0];

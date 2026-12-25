@@ -202,9 +202,9 @@ measurements at two scales add a review reason, never a sole rejection reason.
 
 Step-by-step instructions and shortcuts: [local culling guide (Czech)](docs/culling.md).
 
-Repeated runs in the same application session reuse completed measurements of
-the exact same input Blobs, including after cancellation. `Remeasure all` bypasses
-this cache. Rehydrated files in a new session require new measurement; matching
+Repeated runs reuse the completed measurements saved with the photos, including
+after cancellation and after a restart. `Remeasure all` bypasses them. A file that
+is imported again is measured again; matching
 names, sizes or timestamps never establish content identity. Relative series
 comparisons use 1:1 evidence only when sufficient and source dimensions match.
 Downscaling must not conceal severely soft original detail: rejection additionally
