@@ -166,10 +166,10 @@ má fotograf.
 
 ## Opakovaný běh
 
-Běh lze zastavit. Při dalším spuštění ve stejné relaci se hotová měření totožných
-vstupních souborů použijí znovu; skóre a série se přepočítají. **Přeměřit vše**
-vynutí nové měření. Po restartu aplikace se soubory měří znovu. Cache není
-dlouhodobé úložiště a shodný název souboru neznamená totožný obsah.
+Běh lze zastavit. Při dalším spuštění se hotová měření použijí znovu, i po restartu
+aplikace; skóre a série se přepočítají. Měření je uložené u fotky v pracovní sadě
+nebo projektu. Nová verze měření, jiné označené oblasti a **Přeměřit vše** vynutí
+nové měření. Znovu importovaný soubor se měří znovu: shodný název neznamená totožný obsah.
 
 **Použít výběr a otevřít editor** po jednom potvrzení odebere vyřazené z pracovní
 sady a pokračuje do úprav. Zrušení potvrzení zachová celou sadu; **Zpět** v editoru

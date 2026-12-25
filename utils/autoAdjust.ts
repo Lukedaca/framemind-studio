@@ -2,8 +2,8 @@
 // editoru (jas, kontrast, stíny, světla, živost). Výsledek je jen návrh —
 // posuvníky zůstávají ručně doladitelné a nic se nezapéká do souboru.
 //
-// Hodnoty odpovídají tomu, jak je aplikuje utils/imageProcessor.ts:
-// jas = expozice 2^(b/100), světla > 0 = stažení světel, stíny > 0 = zvednutí.
+// Hodnoty odpovídají tomu, jak je aplikuje utils/toneCurve.ts: jas = expozice 2^(b/100)
+// s plynulým náběhem do bílé, světla > 0 = stažení světel, stíny > 0 = zvednutí.
 
 import type { ManualEdits } from '../types';
 
@@ -14,6 +14,9 @@ const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v
 // Cílový medián jasu. Záměrně jen tlumeně (×0,6) — low-key a high-key fotky
 // nemají skončit v šedém průměru.
 const TARGET_MEDIAN = 118;
+// Noční obloha: aspoň půlka snímku je černá. V archivu mají takové fotky medián 0–3,
+// další nejtmavší fotka 16. Zesvětlení by z černé udělalo šedou a vytáhlo šum.
+const NIGHT_MEDIAN = 8;
 
 export const computeAutoAdjust = (rgba: ArrayLike<number>): AutoAdjustEdits => {
   const pixels = Math.floor(rgba.length / 4);
@@ -40,18 +43,18 @@ export const computeAutoAdjust = (rgba: ArrayLike<number>): AutoAdjustEdits => {
     return 255;
   };
 
-  const median = Math.max(4, percentile(0.5));
+  const median = percentile(0.5);
+  if (median <= NIGHT_MEDIAN) return neutral;
   const brightness = clamp(Math.round(100 * Math.log2(TARGET_MEDIAN / median) * 0.6), -40, 50);
 
-  // Podíl oříznutých pixelů: už oříznuté ve zdroji (ty ztmavení nezachrání)
-  // plus ty, které ořízne zamýšlená expozice.
+  // Podíl krajních pixelů: přepálené už ve zdroji (zesvětlení sama světla neořízne)
+  // a černé ve zdroji nebo po zamýšleném ztmavení.
   const gain = Math.pow(2, brightness / 100);
   let hi = 0;
   let lo = 0;
   for (let v = 0; v < 256; v++) {
-    const shifted = v * gain;
-    if (v >= 250 || shifted >= 250) hi += hist[v];
-    if (v <= 8 || shifted <= 8) lo += hist[v];
+    if (v >= 250) hi += hist[v];
+    if (v <= 8 || v * gain <= 8) lo += hist[v];
   }
   const hiShare = hi / pixels;
   const loShare = lo / pixels;

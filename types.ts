@@ -240,6 +240,8 @@ export interface CullingCriteriaValues {
 }
 
 export interface CullingMetrics {
+  /** MEASUREMENT_VERSION these numbers were measured with; missing in projects saved before it existed. */
+  measured?: number;
   optics?: CullingOptics;
   depth?: CullingDepth;
   subject?: CullingSubject;

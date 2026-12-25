@@ -676,6 +676,7 @@ const EditorView: React.FC<EditorViewProps> = (props) => {
       const auto = computeAutoAdjust(ctx.getImageData(0, 0, c.width, c.height).data);
       const latest = filesRef.current.find(file => file.id === activeFileId);
       if (latest) commitEdits({ [activeFileId]: { ...(latest.edits || INITIAL_EDITS), ...auto } }, t.adjust_auto);
+      if (Object.values(auto).every(value => value === 0)) addNotification(t.adjust_auto_nothing, 'info');
     } catch (e) {
       console.error('Auto adjust failed:', e);
       addNotification(t.msg_error, 'error');
@@ -796,7 +797,7 @@ const EditorView: React.FC<EditorViewProps> = (props) => {
     const stale=()=>cancel.current || filesRef.current.find(f=>f.id===activeFile.id)!==activeFile;
     // Retouching from versions without layers is already part of the pixels.
     const merged=!rawRecipe && from!==baseFile;
-    const base=await developRaw(activeFile.originalFile,recipe);
+    const base=await developRaw(activeFile.originalFile,recipe,baseFile);
     if(stale()) return;
     let file=base, retouchStack:UploadedFile['retouchStack'], cropRect:ManualEdits['cropRect'];
     if(merged || layers.length || crop) {

@@ -1,7 +1,7 @@
 import type { UploadedFile, CullingGenre, CullingResult, CullingFocusRegion, CullingIntent, CullingOutputTarget, CullingStrictnessLevel } from '../types';
 import { validateFocusRegions } from '../utils/cullingRegions';
-import type { PhotoAnalysis, SimilarityInput, SimilarityAssignment } from '../utils/cullingEngine';
-import type { CullingRequest, CullingResponse } from '../utils/cullingProtocol';
+import { CULLING_ENGINE_VERSION, type PhotoAnalysis, type SimilarityInput, type SimilarityAssignment } from '../utils/cullingEngine';
+import { MEASUREMENT_VERSION, type CullingRequest, type CullingResponse } from '../utils/cullingProtocol';
 import type { CullingInspection, InspectionPoint } from '../utils/cullingInspection';
 import type { Criterion } from '../utils/cullingCriteria';
 
@@ -15,8 +15,18 @@ export function cullingInput(file: UploadedFile) {
 }
 
 // Exact Blob identity, never filename/size guesses. No decoded pixels are cached.
-// Rehydrated files in a new application session deliberately need new measurement.
 const measurements = new WeakMap<Blob, { metadata: Blob; source: string; focus: string; analysis: PhotoAnalysis }>();
+/**
+ * The measurement saved with the photo itself, so it survives a restart. Its pixels
+ * cannot have changed: edits never replace the imported file that culling reads.
+ */
+function savedAnalysis(file: UploadedFile, source: string, focusRegions: CullingFocusRegion[]): PhotoAnalysis | undefined {
+  const saved = file.culling;
+  if (saved?.engineVersion !== CULLING_ENGINE_VERSION || saved.analysisStatus !== 'done' || saved.source !== source ||
+    saved.metrics.measured !== MEASUREMENT_VERSION || JSON.stringify(saved.focusRegions ?? []) !== JSON.stringify(focusRegions)) return undefined;
+  const { metrics, focusRegion, focusRegions: regions, aspectRatio, exif } = saved;
+  return { metrics, focusRegion, focusRegions: regions, aspectRatio, source: saved.source, exif };
+}
 const duplicateProofs = new WeakMap<Blob, WeakMap<Blob, boolean>>();
 
 /** The worker died or stopped answering; the photo it held may still be readable. */
@@ -87,7 +97,7 @@ export class CullingSession {
     validateFocusRegions(focusRegions);
     const focus = JSON.stringify({ regions: focusRegions, automatic });
     if (!force && cached?.metadata === input.metadataFile && cached.source === input.source && cached.focus === focus) return cached.analysis;
-    const analysis = await this.request<PhotoAnalysis>({ kind: 'analyze', ...input, focusRegions, automatic });
+    const analysis = (!force && automatic && savedAnalysis(file, input.source, focusRegions)) || await this.request<PhotoAnalysis>({ kind: 'analyze', ...input, focusRegions, automatic });
     measurements.set(input.file, { metadata: input.metadataFile, source: input.source, focus, analysis });
     return analysis;
   }

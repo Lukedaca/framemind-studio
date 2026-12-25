@@ -608,30 +608,19 @@ body {
   to { transform: rotate(360deg); }
 }
 .fm-aperture-spin {
-  animation: fm-aperture-rotate 5s linear infinite;
+  /* Six steps a second: a smooth turn would redraw the panel in every frame of a long run. */
+  animation: fm-aperture-rotate 5s steps(30) infinite;
   transform-origin: center;
 }
 
+/* Waiting for its measurement: dimmed, and still. One moving strip per photo made the
+   browser redraw the whole set 60 times a second and took half of the processor time. */
 .fm-scanline {
   position: absolute;
   inset: 0;
-  overflow: hidden;
   pointer-events: none;
   border-radius: inherit;
-}
-.fm-scanline::after {
-  content: '';
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: -20%;
-  height: 18%;
-  background: linear-gradient(180deg, transparent, rgba(111, 141, 255, 0.2), rgba(31, 192, 107, 0.22), transparent);
-  animation: fm-scan 2.6s ease-in-out infinite;
-}
-@keyframes fm-scan {
-  0% { top: -20%; }
-  100% { top: 110%; }
+  background: rgba(8, 9, 13, 0.45);
 }
 
 @keyframes fm-fade-in {
@@ -723,10 +712,6 @@ body {
   .animate-fade-in,
   .animate-fade-in-right {
     animation: none;
-  }
-  .fm-scanline::after {
-    animation: none;
-    opacity: 0;
   }
 }
 

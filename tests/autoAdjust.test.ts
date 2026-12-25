@@ -22,6 +22,11 @@ describe('computeAutoAdjust', () => {
     expect(computeAutoAdjust(dark).brightness).toBeGreaterThan(20);
   });
 
+  it('noční snímek s malým světlým motivem nechá černý', () => {
+    const moon = image(10_000, (i) => (i < 60 ? [225, 222, 215] : [i % 4, i % 4, i % 4]));
+    expect(computeAutoAdjust(moon)).toEqual({ brightness: 0, contrast: 0, shadows: 0, highlights: 0, vibrance: 0 });
+  });
+
   it('přepálenou fotku ztmaví a stáhne světla', () => {
     const bright = image(1000, (i) => (i % 10 === 0 ? [255, 255, 255] : [210, 205, 200]));
     const edits = computeAutoAdjust(bright);
