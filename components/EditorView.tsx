@@ -810,7 +810,7 @@ const EditorView: React.FC<EditorViewProps> = (props) => {
     const stale=()=>cancel.current || filesRef.current.find(f=>f.id===activeFile.id)!==activeFile;
     // Retouching from versions without layers is already part of the pixels.
     const merged=!rawRecipe && from!==baseFile;
-    const base=await developRaw(activeFile.originalFile,recipe);
+    const base=await developRaw(activeFile.originalFile,recipe,baseFile);
     if(stale()) return;
     let file=base, retouchStack:UploadedFile['retouchStack'], cropRect:ManualEdits['cropRect'];
     if(merged || layers.length || crop) {
