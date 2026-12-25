@@ -4,7 +4,27 @@ Current Windows preview · [FrameMind Studio 0.2.7](0.2.7.md)
 
 ## Po verzi 0.2.7 (nevydáno)
 
-Zatím žádné změny.
+Úpravy a RAW:
+
+- **RAW ve správném jasu.** Vyvolaný RAW byl o několik EV tmavší než náhled z foťáku. Teď vychází
+  z jeho jasu a kontrastu, pixely ale bere z RAW včetně světel, která jsou v náhledu už bílá.
+- **RAW na výšku.** Náhledy z RAW focených na výšku ležely na boku. Studio je teď otočí podle
+  zápisu v souboru. Fotky importované dřív se samy neotočí, je potřeba je importovat znovu.
+- **Plynulý kontrast a jas.** Kontrast už neřeže stíny do černé a zesvětlení nepřepaluje světla.
+  Dřív uložené úpravy s kontrastem nebo kladným jasem budou vypadat jinak.
+- **Auto u nočních snímků.** Téměř černou fotku, třeba Měsíc na obloze, nechá být. Dřív ji
+  zesvětlilo do šeda. Když není co měnit, Studio to napíše.
+
+Rychlost:
+
+- **Import RAW** čte jen vložený JPEG, ne celý soubor. Jiné soubory než typu TIFF (CR3, RAF)
+  se čtou původním způsobem. 30 RAW od importu po hotový výběr: medián 25,7 s místo 35,9 s.
+- **Měření po restartu.** Studio použije měření uložená u fotek. Fotky změřené ve verzi 0.2.7
+  a starší se jednou přeměří.
+
+Měřeno na jednom PC v Chromiu, tři běhy na verzi. Zkoušeno na Canonu 5D Mark II a 80D,
+jiné značky ověřené nejsou. U 17 fotek na výšku změnilo otočení 2 rozhodnutí výběru:
+ostrá fotka už se nevyřazuje a jedna neostrá přešla z Kontroly do Vyřadit.
 
 Kontroly: `node scripts/culling-safeguard-smoke.mjs`, `node scripts/editor-pixel-audit.mjs`,
 `node scripts/insert-object-smoke.mjs` a `node scripts/raw-redevelop-smoke.mjs [soubor.CR2]`.
