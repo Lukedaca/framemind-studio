@@ -87,6 +87,21 @@ try {
   await page.getByRole('navigation', { name: 'Fronta fotek' }).waitFor({ timeout: 60000 });
   await page.getByRole('button', { name: 'Celá sada', exact: true }).click();
   assert.equal(await rejects(), 0, 'No quota: distinct photos all stay');
+  // One photo that kills the measuring worker every time: the rest of the set is still measured.
+  const crash = await browser.newContext({ viewport: { width: 1366, height: 860 } }); page = await crash.newPage(); page.on('pageerror', error => errors.push(error.message));
+  await page.addInitScript(() => { window.Worker = class extends Worker {
+    postMessage(message, ...rest) {
+      if (message?.file?.name === 'SINGLE_1.jpg') { window.crashes = (window.crashes ?? 0) + 1; setTimeout(() => this.dispatchEvent(new ErrorEvent('error', { message: 'crash' }))); } else super.postMessage(message, ...rest);
+    }
+  }; });
+  await page.goto(base, { waitUntil: 'networkidle' });
+  await page.getByRole('button', { name: 'Import 01', exact: true }).click();
+  await page.getByRole('heading', { name: 'Import', level: 1 }).waitFor();
+  await page.locator('input[type=file]').setInputFiles([0, 4, 8, 12, 16].map((k, i) => photo(`SINGLE_${i}.jpg`, images[k], i * 600)));
+  await page.getByRole('navigation', { name: 'Fronta fotek' }).waitFor({ timeout: 60000 });
+  const survived = await page.getByRole('navigation', { name: 'Fronta fotek' }).locator('button').evaluateAll(all => all.map(b => b.getAttribute('aria-label')));
+  assert.equal(await page.evaluate(() => window.crashes), 2, 'The photo is tried twice');
+  assert.deepEqual(survived.filter(label => !label.endsWith('Ponechat')), ['SINGLE_1.jpg, Kontrola'], 'A crash costs only its own photo');
   assert.deepEqual(errors, []);
   console.log(JSON.stringify({ moments: 5, frames: 20, rejected: 15, untimedRejected: untimed, distinctRejected: 0 }));
 } catch (error) {
