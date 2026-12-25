@@ -14,6 +14,9 @@ const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v
 // Cílový medián jasu. Záměrně jen tlumeně (×0,6) — low-key a high-key fotky
 // nemají skončit v šedém průměru.
 const TARGET_MEDIAN = 118;
+// Noční obloha: aspoň půlka snímku je černá. V archivu mají takové fotky medián 0–3,
+// další nejtmavší fotka 16. Zesvětlení by z černé udělalo šedou a vytáhlo šum.
+const NIGHT_MEDIAN = 8;
 
 export const computeAutoAdjust = (rgba: ArrayLike<number>): AutoAdjustEdits => {
   const pixels = Math.floor(rgba.length / 4);
@@ -40,7 +43,8 @@ export const computeAutoAdjust = (rgba: ArrayLike<number>): AutoAdjustEdits => {
     return 255;
   };
 
-  const median = Math.max(4, percentile(0.5));
+  const median = percentile(0.5);
+  if (median <= NIGHT_MEDIAN) return neutral;
   const brightness = clamp(Math.round(100 * Math.log2(TARGET_MEDIAN / median) * 0.6), -40, 50);
 
   // Podíl krajních pixelů: přepálené už ve zdroji (zesvětlení sama světla neořízne)
