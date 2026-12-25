@@ -14,6 +14,11 @@ Current Windows preview · [FrameMind Studio 0.2.6](0.2.6.md)
 - Po pádu měření Studio pokračuje dalšími fotkami; dřív označilo všechny zbylé za nečitelné. Nepovedené
   přeměření už nepřepíše hotový výsledek.
 - Ručně vyřazený snímek už nezastupuje okamžik: vrátí se jiný podobný.
+- Fotky importované hned po založení projektu se do něj uloží. Dřív zůstaly mimo projekt a po jeho otevření zmizely.
+- Studio se zeptá, než otevřením projektu zahodí sadu, která do žádného projektu nepatří.
+- Import RAW nepřepíše existující JPEG ve zvolené složce; uloží ho pod volným názvem a ten ohlásí.
+- **Použít na celou sadu** přenáší celý vzhled včetně teploty, křivek, HSL a tónování. Místní světlo, ořez, vodoznak a retuš
+  zůstávají u každé fotky.
 
 Kontroly: `node scripts/culling-safeguard-smoke.mjs`, `node scripts/editor-pixel-audit.mjs`,
 `node scripts/insert-object-smoke.mjs` a `node scripts/raw-redevelop-smoke.mjs [soubor.CR2]`.
