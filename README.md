@@ -7,12 +7,12 @@
 </div>
 
 FrameMind Studio je open-source aplikace pro lokální provoz na vlastním počítači.
-[Stáhnout FrameMind Studio 0.2.7 pro Windows x64](https://github.com/Lukedaca/framemind-studio/releases/tag/v0.2.7) · [Změny a SHA-256](docs/releases/0.2.7.md)
+[Stáhnout FrameMind Studio 0.2.8 pro Windows x64](https://github.com/Lukedaca/framemind-studio/releases/tag/v0.2.8) · [Změny a SHA-256](docs/releases/0.2.8.md)
 
 Director seskupí související záběry. Klávesou K fotku ponecháte, R ji vrátíte ke kontrole
 a X vyřadíte. **Upravit vybrané** otevře jen vaše ruční volby K. Import a culling používají
 u RAW vložený JPEG. V editoru můžete podporovaný originál vyvolat přes LibRaw do 8bitové
-pracovní kopie sRGB. Původní soubor zůstane beze změny.
+pracovní kopie sRGB s jasem podle náhledu z foťáku. Původní soubor zůstane beze změny.
 
 Přehled využívá celou šířku pro import nebo aktuální sadu. Fotky sem můžete přetáhnout. Jedna se otevře v editoru, sada ve Výběru.
 Po analýze otevřete **Prověřit návrhy**. Nejdřív projdete nejisté záběry, potom návrhy
@@ -21,7 +21,7 @@ na vyřazení. Ruční volby zůstanou zachované.
 Retuš umí věci odstranit i přidat. Nástrojem **Přidat** vezmete objekt z téže nebo jiné fotky,
 stačí kolem něj nakreslit rámeček.
 
-![Director ve FrameMind Studiu 0.2.7](demo-screenshots/studio-v027-20261225-director.webp)
+![Director ve FrameMind Studiu 0.2.8](demo-screenshots/studio-v028-20261225-director.webp)
 Autorem a správcem je [Lukáš Drštička (Lukedaca)](https://github.com/Lukedaca).
 
 **Vše běží v počítači:** Studio nepoužívá modely strojového učení, cloudové služby
@@ -37,8 +37,8 @@ Desktopová verze používá **Tauri 2, Rust a Microsoft WebView2**. Rozhraní v
 je zabalené v samostatném okně aplikace. Instalovaná aplikace nepotřebuje spouštět
 Vite, terminál ani externí prohlížeč.
 
-**Klientské vydání zatím není dostupné.** Balíček 0.2.7 v
-[GitHub Releases](https://github.com/Lukedaca/framemind-studio/releases/tag/v0.2.7) je nepodepsaný
+**Klientské vydání zatím není dostupné.** Balíček 0.2.8 v
+[GitHub Releases](https://github.com/Lukedaca/framemind-studio/releases/tag/v0.2.8) je nepodepsaný
 vývojový náhled. Nedoporučujeme jej distribuovat klientům. Windows může zobrazit
 SmartScreen nebo instalaci zablokovat; vypínání ochrany není součástí instalačního postupu.
 
@@ -51,11 +51,11 @@ varování SmartScreen. [Oficiální vysvětlení Microsoftu](https://learn.micr
 Vydání pro macOS a Linux nebyla sestavena ani ověřena.
 
 Podrobnosti o sestavení, datech a ověření: [docs/desktop.md](docs/desktop.md).
-[Novinky ve verzi 0.2.7](docs/releases/0.2.7.md) · [Předchozí verze 0.2.6](docs/releases/0.2.6.md)
+[Novinky ve verzi 0.2.8](docs/releases/0.2.8.md) · [Předchozí verze 0.2.7](docs/releases/0.2.7.md)
 Navazuje na [0.1.7](docs/releases/0.1.7.md) (lokální automatika a výběr fotku po fotce), adaptivní retuš, klonovací a hojivý štětec, celé originály a označení hlavního motivu.
 Přehled dokumentace: [docs/README.md](docs/README.md).
 
-[Třináct snímků rozhraní](demo-screenshots/README.md) ukazuje verzi 0.2.7 v Chromiu na veřejných ukázkových fotkách.
+[Třináct snímků rozhraní](demo-screenshots/README.md) ukazuje verzi 0.2.8 v Chromiu na veřejných ukázkových fotkách.
 
 ## Vývoj a spuštění ze zdrojů
 
@@ -339,7 +339,7 @@ Při odinstalaci je odstranění dat samostatná volba.
 - Vyvolání RAW používá 16bitový mezivýsledek a 8bitovou pracovní kopii sRGB. Opakované vyvolání tahy retuše přepočítá a ořez posune s obrazem; když polohu snímku nejde ověřit, Studio se nejdřív zeptá.
   Soubor bez použitelného vloženého JPEG nemusí jít importovat.
 - Nejsou zde uživatelské účty, serverové úložiště ani synchronizace.
-- Verze 0.2.7 prošla kontrolou typů a 288 testy ve 36 souborech. [Rozsah ověření](docs/releases/0.2.7.md)
+- Verze 0.2.8 prošla kontrolou typů a 322 testy ve 40 souborech. [Rozsah ověření](docs/releases/0.2.8.md)
 - Instalaci na čistých Windows ani přesnost napříč žánry a fotoaparáty jsme neověřili.
 - Retuš bez modelu není ověřená na všech typech scén; velké složité oblasti mohou vyžadovat ruční dokončení.
 
