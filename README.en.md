@@ -7,12 +7,12 @@
 </div>
 
 FrameMind Studio is an open-source application run locally on your own computer.
-[Download FrameMind Studio 0.2.7 for Windows x64](https://github.com/Lukedaca/framemind-studio/releases/tag/v0.2.7) · [Release notes and SHA-256](docs/releases/0.2.7.md)
+[Download FrameMind Studio 0.2.8 for Windows x64](https://github.com/Lukedaca/framemind-studio/releases/tag/v0.2.8) · [Release notes and SHA-256](docs/releases/0.2.8.md)
 
 Director groups related shots. Press K to keep a frame, R to review it or X to reject it.
 **Edit selected** opens your manual picks. Import and culling use the embedded JPEG in RAW
-files. The editor can develop supported originals with LibRaw into an 8-bit sRGB copy.
-The source file stays intact.
+files. The editor can develop supported originals with LibRaw into an 8-bit sRGB copy
+as bright as the camera preview. The source file stays intact.
 
 Overview gives the full width to photo import or the current set. Drop photos directly onto it. A single photo opens in the editor and a batch opens in
 selection. **Check suggestions** prioritises uncertain frames and suggested rejects while
@@ -21,7 +21,7 @@ skipping manual decisions.
 Retouching can remove things and add them. **Add** takes an object from this or another photo;
 draw a frame around it.
 
-![Director in FrameMind Studio 0.2.7](demo-screenshots/studio-v027-20261225-director.webp)
+![Director in FrameMind Studio 0.2.8](demo-screenshots/studio-v028-20261225-director.webp)
 The author and maintainer is [Lukáš Drštička (Lukedaca)](https://github.com/Lukedaca).
 
 **Everything runs on your computer:** Studio uses no machine-learning models, cloud
@@ -37,8 +37,8 @@ The desktop version uses **Tauri 2, Rust and Microsoft WebView2**. The React
 interface runs in a dedicated application window. The installed application
 does not require Vite, a terminal or an external browser.
 
-**A client release is not available yet.** The 0.2.7 package on
-[GitHub Releases](https://github.com/Lukedaca/framemind-studio/releases/tag/v0.2.7) is an unsigned
+**A client release is not available yet.** The 0.2.8 package on
+[GitHub Releases](https://github.com/Lukedaca/framemind-studio/releases/tag/v0.2.8) is an unsigned
 development preview. Do not distribute it to clients. Windows may show SmartScreen
 or block installation; disabling protection is not part of the installation instructions.
 
@@ -51,9 +51,9 @@ file origin and integrity; it does not guarantee immediate SmartScreen reputatio
 macOS and Linux packages have not been built or verified.
 
 Build, storage and verification details: [docs/desktop.md](docs/desktop.md).
-[What's new in 0.2.7 (Czech)](docs/releases/0.2.7.md) · [Previous preview 0.2.6](docs/releases/0.2.6.md)
+[What's new in 0.2.8 (Czech)](docs/releases/0.2.8.md) · [Previous preview 0.2.7](docs/releases/0.2.7.md)
 
-[Thirteen screenshots](demo-screenshots/README.md) show the 0.2.7 interface in Chromium with public sample photographs.
+[Thirteen screenshots](demo-screenshots/README.md) show the 0.2.8 interface in Chromium with public sample photographs.
 Includes adaptive retouching, clone and heal brushes, full originals and manual subject selection.
 Documentation index: [docs/README.md](docs/README.md).
 
@@ -339,7 +339,7 @@ is a separate uninstall option.
 - RAW development uses a 16-bit intermediate and an 8-bit sRGB working copy. Developing again recomputes retouch strokes and moves the crop with the image; Studio asks first when the photo position cannot be verified.
   Files without a usable embedded JPEG may fail to import.
 - There are no user accounts, server storage or synchronization.
-- Version 0.2.7 passed type checking and 288 tests in 36 files. [Verification scope (Czech)](docs/releases/0.2.7.md)
+- Version 0.2.8 passed type checking and 322 tests in 40 files. [Verification scope (Czech)](docs/releases/0.2.8.md)
 - Clean Windows installation and accuracy across genres and cameras remain unverified.
 - Model-free retouching has not been verified on every kind of scene; large complex areas may need manual finishing.
 
