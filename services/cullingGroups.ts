@@ -80,6 +80,20 @@ function markRepeats(files: UploadedFile[], map: Map<string, CullingResult>, gen
   }
 }
 
+/** The repeat stays and the frame that stood for it goes; the other repeats of that moment are judged again. */
+export function swapRepeat(files: UploadedFile[], map: Map<string, CullingResult>, id: string, genre: CullingGenre, mode: CullingStrictnessMode, profile?: GenreProfile): Map<string, CullingResult> {
+  const result = map.get(id), staysId = result?.repeatOf, stays = staysId ? map.get(staysId) : undefined;
+  if (!result || !staysId || !stays) return map;
+  const next = new Map(map);
+  next.set(id, { ...result, manualDecision: 'keep' });
+  next.set(staysId, { ...stays, manualDecision: 'reject' });
+  const released = releaseRepeats(files, next, genre, mode, profile);
+  // The pair stays together, so the same key swaps it back.
+  const gone = released.get(staysId)!;
+  released.set(staysId, rescoreCullingResult({ ...gone, seriesExtra: true, repeatOf: id }, genre, gone.target, gone.strictness, gone.blurLimit));
+  return released;
+}
+
 /** A frame rejected by hand cannot stand for its moment: the frames it replaced are judged again, nothing else changes. */
 export function releaseRepeats(files: UploadedFile[], map: Map<string, CullingResult>, genre: CullingGenre, mode: CullingStrictnessMode, profile?: GenreProfile): Map<string, CullingResult> {
   const next = new Map(map), released = new Set<string>();

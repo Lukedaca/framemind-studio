@@ -749,6 +749,13 @@ main :is(.rounded-2xl,.rounded-3xl,.rounded-xl),.fm-panel button { border-radius
 .proof-tools button,.camera button { height:32px; white-space:nowrap; padding:0 9px; font-size:12px }
 .proof-photo { grid-row:2; display:flex; align-items:center; justify-content:center; container-type:size; padding:6px }
 .proof-photo img { max-height:100cqh; border-radius:0 }
+.proof-photo figure { display:contents }
+.proof-photo.pair { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px }
+.proof-photo.pair figure { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:5px; min-width:0 }
+.proof-photo.pair figcaption { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:600 }
+.proof-photo.pair figcaption span { font-weight:400; color:#c9cbd3 }
+.proof-photo.pair img { max-height:calc(100cqh - 40px) }
+@media (max-width:767px) { .proof-photo.pair { grid-template-columns:1fr } .proof-photo.pair img { max-height:calc(50cqh - 36px) } }
 .camera { grid-row:3; justify-content:space-between; overflow:auto }
 .camera>div { border:none; background:none; padding:0; max-width:100% }
 .proof-actions { grid-row:4; border-top:1px solid #343538; flex-wrap:wrap; justify-content:center }

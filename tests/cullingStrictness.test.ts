@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CullingMetrics, CullingOutputTarget, CullingResult, CullingStrictnessLevel, UploadedFile } from '../types';
-import { applySimilarity, releaseRepeats } from '../services/cullingGroups';
+import { applySimilarity, releaseRepeats, swapRepeat } from '../services/cullingGroups';
 import type { CullingSession } from '../services/cullingSession';
 import {
   buildCullingResult,
@@ -393,6 +393,19 @@ describe('repeated moments', () => {
     expect(moment.filter(([, r]) => getEffectiveDecision(r) !== 'reject')).toHaveLength(1);
     const untouched = [...map].filter(([, r]) => r.repeatOf && r.repeatOf !== keeper);
     for (const [id, r] of untouched) expect(next.get(id)).toBe(r);
+  });
+
+  it('swaps the pair and swaps it back, and every other moment stays as it was', async () => {
+    const map = await run(shoot()), files = [...map.keys()].map(id => ({ id, file: { name: id + '.jpg' } }) as UploadedFile);
+    const [id, before] = [...map].find(([, r]) => r.repeatOf)!, stays = before.repeatOf!;
+    const swapped = swapRepeat(files, map, id, 'sport', 'balanced');
+    expect(getEffectiveDecision(swapped.get(id)!)).toBe('keep');
+    expect(getEffectiveDecision(swapped.get(stays)!)).toBe('reject'); expect(swapped.get(stays)!.repeatOf).toBe(id);
+    const moment = [...swapped].filter(([k]) => Math.floor(Number(k) / 3) === Math.floor(Number(id) / 3));
+    expect(moment.filter(([, r]) => getEffectiveDecision(r) !== 'reject').map(([k]) => k)).toEqual([id]);
+    for (const [k, r] of map) if (!moment.some(([m]) => m === k)) expect(swapped.get(k)).toBe(r);
+    const back = swapRepeat(files, swapped, stays, 'sport', 'balanced');
+    expect(out(back)).toEqual(out(map)); expect(back.get(id)!.repeatOf).toBe(stays);
   });
 
   it('never removes frames kept by hand or belonging to a stack', async () => {

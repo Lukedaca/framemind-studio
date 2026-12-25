@@ -10,6 +10,8 @@ interface Props {
   files: UploadedFile[];
   results: Map<string, CullingResult>;
   onDecision: (id: string, decision: CullingDecision) => void;
+  /** Swaps a rejected repeat with the frame that stays instead of it. */
+  onSwap?: (id: string) => void;
   onClose: () => void;
   onFocusRegions?: (ids: string[], regions: CullingFocusRegion[]) => void;
   onIntentChange?: (id: string, intent: CullingIntent) => void;
@@ -41,7 +43,7 @@ function smartFocusPoint(result: CullingResult | undefined): Point {
   return { x: 0.5, y: 0.5 };
 }
 
-export default function CullingCompare({ files, results, onDecision, onClose, onFocusRegions, onIntentChange, busy = false, initialZoom = 'fit' }: Props) {
+export default function CullingCompare({ files, results, onDecision, onSwap, onClose, onFocusRegions, onIntentChange, busy = false, initialZoom = 'fit' }: Props) {
   const { t } = useTranslation();
   const tr = (key: string) => (t as unknown as Record<string, string>)[key] ?? key;
   const [sources] = useState(() => files.slice(0, 4));
@@ -54,6 +56,10 @@ export default function CullingCompare({ files, results, onDecision, onClose, on
   const [focusSize, setFocusSize] = useState(256);
   const [appendFocus, setAppendFocus] = useState(false);
   const regionsFor = (id: string) => results.get(id)?.focusRegions ?? (results.get(id)?.focusRegion ? [results.get(id)!.focusRegion!] : []);
+  const repeat = sources.find(({ id }) => {
+    const result = results.get(id);
+    return getEffectiveDecision(result) === 'reject' && sources.some(source => source.id === result?.repeatOf);
+  });
   const [dpr, setDpr] = useState(() => window.devicePixelRatio || 1);
   const areas = useRef(new Map<string, HTMLDivElement>());
   const centers = useRef(new Map<string, Point>());
@@ -130,6 +136,7 @@ export default function CullingCompare({ files, results, onDecision, onClose, on
   const onKeyDown = (event: React.KeyboardEvent) => {
     event.stopPropagation();
     if (event.ctrlKey || event.metaKey || event.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test((event.target as HTMLElement).tagName)) return;
+    if (event.key.toLowerCase() === 'p' && repeat && onSwap && !busy) { event.preventDefault(); if (!event.repeat) onSwap(repeat.id); return; }
     const decision = ({ k: 'keep', r: 'review', x: 'reject' } as const)[event.key.toLowerCase()];
     if (decision && activeId) { event.preventDefault(); onDecision(activeId, decision); return; }
     const move = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[event.key];
@@ -152,6 +159,8 @@ export default function CullingCompare({ files, results, onDecision, onClose, on
         {[1, 2, 4].map(value => <button key={value} aria-pressed={zoom === value} onClick={() => changeZoom(value)}
           className={`px-3 py-2 rounded-lg border ${zoom === value ? 'border-fm-blue text-fm-blue' : 'border-border-subtle'}`}>{value * 100}%</button>)}
         {typeof zoom === 'number' && zoom < 1 && <span className="px-2 font-mono">{zoom * 100}%</span>}
+        {repeat && onSwap && <button disabled={busy} onClick={() => onSwap(repeat.id)}
+          className="flex items-center gap-2 px-3 py-2 rounded-lg border border-white/40 disabled:opacity-40">{tr('cull_pair_swap')}<span className="fm-kbd">P</span></button>}
         <button ref={closeButton} onClick={onClose} className="px-4 py-2 rounded-lg bg-white text-black font-bold">{tr('cull_compare_close')}</button>
         {onFocusRegions && <button disabled={busy} aria-pressed={focusMode} onClick={() => setFocusMode(value => !value)} className={`px-3 py-2 rounded-lg border ${focusMode ? 'border-fm-green text-fm-green' : 'border-border-subtle'}`}>{tr('cull_focus_select')}</button>}
         {focusMode && [128, 256, 384].map(value => <button key={value} disabled={busy} aria-pressed={focusSize === value} onClick={() => setFocusSize(value)} className="px-2 py-1 border border-border-subtle rounded">{value} px</button>)}
