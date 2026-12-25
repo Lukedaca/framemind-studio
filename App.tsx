@@ -93,6 +93,11 @@ function App() {
     setActiveFileId(project.editorActiveFileId && restored.present.state.some(file => file.id === project.editorActiveFileId) ? project.editorActiveFileId : restored.present.state[0]?.id ?? null);
   }, [setCurrentProject]);
 
+  /** Photos of the open set that no project holds. Replacing the set would lose them and their edits. */
+  const looseCount = useCallback(() => workspaceProjectId === null ? filesRef.current.length : 0, [workspaceProjectId]);
+  const confirmLeavingSet = useCallback(async () =>
+    confirmAction(t.crm_open_replaces_set.replace('{count}', String(looseCount()))), [looseCount, t.crm_open_replaces_set]);
+
   useEffect(() => {
     // Studio je čistě lokální — Gemini klíč uložený staršími verzemi se smaže.
     for (const key of ['fotograf_user_api_key_v1', 'fotograf_api_key_storage_mode_v1', 'fotograf_api_key_session_only_v1']) {
@@ -129,10 +134,17 @@ function App() {
         setView('gallery-preview');
       }
     };
+    const onPopState = async () => {
+      if (window.location.pathname.startsWith('/projects/') && looseCount() && !await confirmLeavingSet()) {
+        window.history.pushState({}, '', '/');
+        return;
+      }
+      syncFromLocation();
+    };
     syncFromLocation();
-    window.addEventListener('popstate', syncFromLocation);
-    return () => window.removeEventListener('popstate', syncFromLocation);
-  }, [projects, setCurrentProject, workspaceReady, workspaceProjectId, loadProjectWorkspace]);
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, [projects, setCurrentProject, workspaceReady, workspaceProjectId, loadProjectWorkspace, looseCount, confirmLeavingSet]);
 
   const setFiles = useCallback((newState: UploadedFile[] | ((prevState: UploadedFile[]) => UploadedFile[]), actionName: string) => {
     const newFiles = typeof newState === 'function' ? newState(filesRef.current) : newState;
@@ -227,11 +239,12 @@ function App() {
     });
   }, [currentProject, updateProject]);
 
-  const handleNavigate = useCallback(({ view: newView, action, id }: { view: View; action?: string; id?: string }) => {
+  const handleNavigate = useCallback(async ({ view: newView, action, id }: { view: View; action?: string; id?: string }) => {
     if ((newView === 'editor' || newView === 'culling') && filesRef.current.length === 0) {
       addNotification(t.editor_no_image, 'error');
       return;
     }
+    if (newView === 'project-detail' && looseCount() && !await confirmLeavingSet()) return;
     const push = (path: string) => window.history.pushState({}, '', path);
     if (newView === 'projects' || newView === 'clients') {
       setCurrentProject(null);
@@ -260,7 +273,7 @@ function App() {
     if (newView === 'editor' || action === 'audit') localStorage.removeItem('fm.director');
     setView(newView);
     setActiveAction(action ? { action, timestamp: Date.now() } : null);
-  }, [addNotification, t.editor_no_image, projects, setCurrentProject, loadProjectWorkspace]);
+  }, [addNotification, t.editor_no_image, projects, setCurrentProject, loadProjectWorkspace, looseCount, confirmLeavingSet]);
 
   // Po importu: víc fotek → nejdřív výběr, jedna fotka → rovnou úpravy.
   const handleFilesSelected = useCallback(async (selectedFiles: File[], importMode: 'append' | 'replace' = 'append') => {
@@ -348,10 +361,18 @@ function App() {
         );
       case 'projects':
       case 'project-detail': {
-        const openUploadFor = (id: string) => {
-          const project = projects.find((item) => item.id === id);
-          if (project) loadProjectWorkspace(project);
-          handleNavigate({ view: 'upload' });
+        // `projects` does not contain the new project yet, so it has to come from the caller.
+        const startNewProject = async (project: Project) => {
+          const loose = looseCount();
+          if (!loose) {
+            loadProjectWorkspace(project);
+            handleNavigate({ view: 'upload' });
+          } else if (await confirmAction(t.crm_new_takes_set.replace('{count}', String(loose)))) {
+            setWorkspaceProjectId(project.id);
+            setCurrentProject(project);
+            window.history.pushState({}, '', `/projects/${project.id}`);
+            setView('project-detail');
+          }
         };
         return view === 'project-detail' && currentProject ? (
           <ProjectDetailView
@@ -370,7 +391,7 @@ function App() {
             title={t.nav_projects}
             onToggleSidebar={toggleSidebar}
             onOpenProject={(id) => handleNavigate({ view: 'project-detail', id })}
-            onStartUploadForProject={openUploadFor}
+            onProjectCreated={startNewProject}
           />
         );
       }

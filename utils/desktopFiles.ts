@@ -12,6 +12,10 @@ const assertFileName = (fileName: string) => {
   }
 };
 
+/** photo.jpg, photo_2.jpg, photo_3.jpg… */
+export const numberedName = (fileName: string, i: number): string =>
+  i === 1 ? fileName : fileName.replace(/(\.[^.]+)?$/, '_' + i + '$1');
+
 const cancelled = () => new DOMException('Save cancelled', 'AbortError');
 
 export const saveDesktopBlob = async (
@@ -37,11 +41,12 @@ export const pickDesktopDirectory = async (): Promise<DesktopDirectory> => {
   return { desktopPath: directory };
 };
 
+/** Never replaces an existing file. Returns the name that was written. */
 export const writeDesktopBlob = async (
   directory: DesktopDirectory,
   blob: Blob,
   fileName: string,
-): Promise<void> => {
+): Promise<string> => {
   assertFileName(fileName);
   const [{ join }, { writeFile, readFile, exists }] = await Promise.all([
     import('@tauri-apps/api/path'),
@@ -49,14 +54,14 @@ export const writeDesktopBlob = async (
   ]);
   const bytes = new Uint8Array(await blob.arrayBuffer());
   for (let i=1;i<=10000;i++) {
-    const name=i===1 ? fileName : fileName.replace(/(\.[^.]+)?$/, '_'+i+'$1');
+    const name=numberedName(fileName,i);
     const path=await join(directory.desktopPath,name);
     if (await exists(path)) continue;
     // Exclusive create also protects against another writer after the existence check.
     await writeFile(path,bytes,{createNew:true});
     const copy=await readFile(path);
     if(copy.length!==bytes.length || !copy.every((v,k)=>v===bytes[k])) throw Error('EXPORT_VERIFY_FAILED '+name);
-    return;
+    return name;
   }
   throw Error('EXPORT_NAME_LIMIT');
 };
