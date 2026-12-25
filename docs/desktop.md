@@ -7,8 +7,8 @@ Jde o instalovatelnou aplikaci s vlastním oknem; rozhraní není přepsané do 
 ## Instalace a aktualizace
 
 Klientské vydání zatím není dostupné. Nepodepsaný vývojový náhled
-`FrameMind-Studio_0.2.6_x64-setup.exe` je v
-[GitHub Releases](https://github.com/Lukedaca/framemind-studio/releases/tag/v0.2.6); není určen klientům.
+`FrameMind-Studio_0.2.7_x64-setup.exe` je v
+[GitHub Releases](https://github.com/Lukedaca/framemind-studio/releases/tag/v0.2.7); není určen klientům.
 Instalátor NSIS nabízí češtinu a angličtinu, licenci MIT, volbu složky a zástupce.
 Instaluje pro aktuálního uživatele, výchozí složka je
 `%LOCALAPPDATA%\FrameMind Studio\`. Uživatel nepotřebuje vývojové nástroje.
@@ -18,7 +18,7 @@ který použije, pokud runtime není nainstalovaný. Připojení není potřeba 
 stažení tohoto předpokladu během instalace. Instalace na čistém Windows bez
 WebView2 dosud nebyla ověřena; místní test používá už přítomný runtime.
 
-Instalátor 0.2.6 není podepsaný certifikátem vydavatele. Nepožadujeme vypnutí
+Instalátor 0.2.7 není podepsaný certifikátem vydavatele. Nepožadujeme vypnutí
 SmartScreen, odblokování souborů ani instalaci vlastních důvěryhodných certifikátů.
 Automatický updater není implementovaný. Další verze se instalují ručně.
 Odinstalace je v nastavení aplikací Windows. Volba odstranění místních dat je
@@ -42,10 +42,10 @@ Výstupy:
 
 - `dist-desktop/`: zabalený frontend bez PWA a service workeru.
 - `src-tauri/target/release/framemind-studio.exe`: vlastní aplikace.
-- `src-tauri/target/release/bundle/nsis/FrameMind Studio_0.2.6_x64-setup.exe`: instalátor aktuálních zdrojů.
+- `src-tauri/target/release/bundle/nsis/FrameMind Studio_0.2.7_x64-setup.exe`: instalátor aktuálních zdrojů.
 
 Instalační balíček má přibližně 303 MB.
-Podrobnosti, provedené kontroly a jejich hranice: [vydání 0.2.6](releases/0.2.6.md).
+Podrobnosti, provedené kontroly a jejich hranice: [vydání 0.2.7](releases/0.2.7.md).
 Starší nativní kontroly níže jsou datované a neprokazují stav nového sestavení.
 
 Název souboru zveřejněného na GitHubu používá `FrameMind-Studio` s pomlčkou;
@@ -107,8 +107,9 @@ po potvrzení. Systémové potvrzení je asynchronní; jeho zrušení musí pone
 Export JPEG/PNG používá dialog Windows. Export sady vybírá složku jednou.
 Tauri povoluje zápis do cest, které uživatel vybral v dialogu; schopnosti okna
 neobsahují přístup k libovolnému disku nebo shellu. Názvy v dávce se kontrolují,
-aby se nemohly změnit v cestu mimo vybranou složku. Uložení může přepsat soubor
-stejného názvu ve vybrané exportní složce, stejně jako dřívější webový export.
+aby se nemohly změnit v cestu mimo vybranou složku. Export sady ani import RAW do složky
+existující soubor nepřepíšou, použijí volný název (`foto_2.jpg`). Jednu fotku ukládá dialog
+Windows; přepsání tam potvrzuje uživatel.
 
 WebView2 používá vlastní profil pod `%LOCALAPPDATA%\cz.framemind.studio\`.
 Profil je oddělený od dat aplikace otevřené v prohlížeči; automatická migrace není

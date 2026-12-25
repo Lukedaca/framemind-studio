@@ -1,7 +1,7 @@
 # FrameMind Studio documentation
 
-[FrameMind Studio 0.2.6 for Windows x64](https://github.com/Lukedaca/framemind-studio/releases/tag/v0.2.6) is the current unsigned development preview (303 MB).
-[Release notes and SHA-256](releases/0.2.6.md) · [Interface screenshots](../demo-screenshots/README.md)
+[FrameMind Studio 0.2.7 for Windows x64](https://github.com/Lukedaca/framemind-studio/releases/tag/v0.2.7) is the current unsigned development preview (303 MB).
+[Release notes and SHA-256](releases/0.2.7.md) · [Interface screenshots](../demo-screenshots/README.md)
 
 Import photos from Overview and review uncertain frames and suggested rejects.
 
@@ -21,6 +21,7 @@ and darkroom UI polish. See [release 0.1.8](releases/0.1.8.md) and [previous rel
 - [Editor audit and reproducible pixel measurements for 0.2.3 (Czech)](editor-engine-audit.md)
 - [Proposed non-destructive image processing pipeline (Czech)](editor-engine-design.md)
 - [Local culling: measurement, automatic selection, comparison and shortcuts (Czech)](culling.md)
+- [Release 0.2.7: repeats without a capture time, pairs side by side, safer files (Czech)](releases/0.2.7.md)
 - [Release 0.2.6: rejecting repeated shots of one moment (Czech)](releases/0.2.6.md)
 - [Release 0.2.4: adding objects, new editor layout, fewer wrong rejections (Czech)](releases/0.2.4.md)
 - [Release 0.2.0 – Director, RAW development and retouch layers](releases/0.2.0.md)
