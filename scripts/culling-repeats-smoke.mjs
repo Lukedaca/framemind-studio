@@ -44,6 +44,40 @@ try {
   assert.equal(await rejects(), 15, 'One frame of every moment stays');
   assert.equal(await page.locator('.fm-grid-photos').getByText('Opakovaný záběr').count(), 15);
   await page.screenshot({ path: fileURLToPath(new URL('culling-repeats-grid.png', output)) });
+  // A rejected repeat is shown next to the frame that stays; P swaps them, in the queue and at 1:1.
+  const queue = page.getByRole('navigation', { name: 'Fronta fotek' });
+  const labels = async () => Object.fromEntries((await queue.locator('button').evaluateAll(all => all.map(b => b.getAttribute('aria-label').split(', ')))));
+  await page.getByRole('button', { name: 'Fotka po fotce', exact: true }).click();
+  const before = await labels(), out = Object.keys(before).find(name => before[name] === 'Vyřadit');
+  await queue.locator(`button[aria-label^="${out},"]`).click();
+  const stays = await page.getByTestId('culling-pair-stays').locator('img').getAttribute('alt');
+  assert.equal(before[stays], 'Ponechat'); assert.ok(await page.getByText(`Opakuje stejný okamžik jako ${stays}`).isVisible());
+  await page.screenshot({ path: fileURLToPath(new URL('culling-repeats-pair.png', output)) });
+  await page.keyboard.press('p');
+  await queue.locator(`button[aria-label="${out}, Ponechat"]`).waitFor();
+  const after = await labels(), moment = name => Math.floor(Number(/\d+/.exec(name)) / 4);
+  assert.equal(after[stays], 'Vyřadit');
+  assert.equal(Object.keys(after).filter(name => moment(name) === moment(out) && after[name] !== 'Vyřadit').length, 1, 'One frame of the swapped moment stays');
+  for (const name of Object.keys(before)) if (moment(name) !== moment(out)) assert.equal(after[name], before[name], 'Other moments stay as they were');
+  await queue.locator(`button[aria-label^="${stays},"]`).click(); await page.keyboard.press('z');
+  await page.getByTestId('culling-compare-panel').nth(1).waitFor(); assert.equal(await page.getByTestId('culling-compare-panel').count(), 2);
+  await page.keyboard.press('p'); await page.keyboard.press('Escape');
+  await queue.locator(`button[aria-label="${stays}, Ponechat"]`).waitFor(); assert.deepEqual(await labels(), before, 'The second swap returns the choice');
+  // Rejecting the frame that stands for a moment brings another frame of that moment back.
+  await queue.locator(`button[aria-label^="${stays},"]`).click(); await page.keyboard.press('x');
+  await queue.locator(`button[aria-label="${stays}, Vyřadit"]`).waitFor(); const released = await labels();
+  assert.equal(Object.keys(released).filter(name => moment(name) === moment(stays) && released[name] !== 'Vyřadit').length, 1, 'A moment never disappears by accident');
+  // Exported photos without a capture time: the same moments, found by picture and file number.
+  const bare = await browser.newContext({ viewport: { width: 1366, height: 860 } }); page = await bare.newPage(); page.on('pageerror', error => errors.push(error.message));
+  await page.goto(base, { waitUntil: 'networkidle' });
+  await page.getByRole('button', { name: 'Import 01', exact: true }).click();
+  await page.getByRole('heading', { name: 'Import', level: 1 }).waitFor();
+  await page.locator('input[type=file]').setInputFiles(images.map((data, i) => ({ name: `IMG_${9990 + i > 9999 ? String(i - 9).padStart(4, '0') : 9990 + i}.jpg`, mimeType: 'image/jpeg', buffer: Buffer.from(data, 'base64') })));
+  await page.getByRole('navigation', { name: 'Fronta fotek' }).waitFor({ timeout: 90000 });
+  assert.ok(await page.getByRole('note').getByText('Fotky bez času pořízení: 20').isVisible());
+  await page.getByRole('button', { name: 'Celá sada', exact: true }).click();
+  const untimed = await rejects(); assert.ok(untimed >= 12 && untimed <= 15, `Repeats without a capture time: ${untimed}`);
+  await bare.close();
   // The same number of photos without repetition: nothing to reject.
   const clean = await browser.newContext({ viewport: { width: 1366, height: 860 } }); page = await clean.newPage(); page.on('pageerror', error => errors.push(error.message));
   await page.goto(base, { waitUntil: 'networkidle' });
@@ -53,8 +87,23 @@ try {
   await page.getByRole('navigation', { name: 'Fronta fotek' }).waitFor({ timeout: 60000 });
   await page.getByRole('button', { name: 'Celá sada', exact: true }).click();
   assert.equal(await rejects(), 0, 'No quota: distinct photos all stay');
+  // One photo that kills the measuring worker every time: the rest of the set is still measured.
+  const crash = await browser.newContext({ viewport: { width: 1366, height: 860 } }); page = await crash.newPage(); page.on('pageerror', error => errors.push(error.message));
+  await page.addInitScript(() => { window.Worker = class extends Worker {
+    postMessage(message, ...rest) {
+      if (message?.file?.name === 'SINGLE_1.jpg') { window.crashes = (window.crashes ?? 0) + 1; setTimeout(() => this.dispatchEvent(new ErrorEvent('error', { message: 'crash' }))); } else super.postMessage(message, ...rest);
+    }
+  }; });
+  await page.goto(base, { waitUntil: 'networkidle' });
+  await page.getByRole('button', { name: 'Import 01', exact: true }).click();
+  await page.getByRole('heading', { name: 'Import', level: 1 }).waitFor();
+  await page.locator('input[type=file]').setInputFiles([0, 4, 8, 12, 16].map((k, i) => photo(`SINGLE_${i}.jpg`, images[k], i * 600)));
+  await page.getByRole('navigation', { name: 'Fronta fotek' }).waitFor({ timeout: 60000 });
+  const survived = await page.getByRole('navigation', { name: 'Fronta fotek' }).locator('button').evaluateAll(all => all.map(b => b.getAttribute('aria-label')));
+  assert.equal(await page.evaluate(() => window.crashes), 2, 'The photo is tried twice');
+  assert.deepEqual(survived.filter(label => !label.endsWith('Ponechat')), ['SINGLE_1.jpg, Kontrola'], 'A crash costs only its own photo');
   assert.deepEqual(errors, []);
-  console.log(JSON.stringify({ moments: 5, frames: 20, rejected: 15, distinctRejected: 0 }));
+  console.log(JSON.stringify({ moments: 5, frames: 20, rejected: 15, untimedRejected: untimed, distinctRejected: 0 }));
 } catch (error) {
   await page.screenshot({ path: fileURLToPath(new URL('culling-repeats-failure.png', output)), fullPage: true });
   console.error(JSON.stringify({ errors })); throw error;

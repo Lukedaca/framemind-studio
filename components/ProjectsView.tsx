@@ -5,13 +5,13 @@ import ProjectModal from './ProjectModal';
 import ClientModal from './ClientModal';
 import { useProject } from '../contexts/ProjectContext';
 import { useTranslation } from '../contexts/LanguageContext';
-import type { ProjectStatus } from '../types';
+import type { Project, ProjectStatus } from '../types';
 
 interface ProjectsViewProps {
   title: string;
   onToggleSidebar: () => void;
   onOpenProject: (id: string) => void;
-  onStartUploadForProject: (id: string) => void;
+  onProjectCreated: (project: Project) => void;
 }
 
 const statusFilters = [
@@ -22,7 +22,7 @@ const statusFilters = [
   { id: 'delivered', labelKey: 'status_delivered' },
 ] as const;
 
-const ProjectsView: React.FC<ProjectsViewProps> = ({ title, onToggleSidebar, onOpenProject, onStartUploadForProject }) => {
+const ProjectsView: React.FC<ProjectsViewProps> = ({ title, onToggleSidebar, onOpenProject, onProjectCreated }) => {
   const { t } = useTranslation();
   const { projects, clients, addProject, addClient } = useProject();
   const [filter, setFilter] = useState<'all' | ProjectStatus>('all');
@@ -101,10 +101,7 @@ const ProjectsView: React.FC<ProjectsViewProps> = ({ title, onToggleSidebar, onO
         isOpen={isProjectModalOpen}
         clients={clients}
         onClose={() => setIsProjectModalOpen(false)}
-        onCreate={(payload) => {
-          const newProject = addProject(payload);
-          onStartUploadForProject(newProject.id);
-        }}
+        onCreate={(payload) => onProjectCreated(addProject(payload))}
         onCreateClientRequest={() => {
           setIsProjectModalOpen(false);
           setIsClientModalOpen(true);

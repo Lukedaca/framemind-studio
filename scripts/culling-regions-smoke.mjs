@@ -79,7 +79,7 @@ try {
   assert.equal(report.worker.version, 'local-2.0');
   // The soft detail stands before a sharp background, so the frame goes to review.
   assert.equal(report.worker.globalDecision, 'review');
-  assert.deepEqual(report.worker.globalRisks, ['cull_risk_focus_behind']);
+  assert.deepEqual(report.worker.globalRisks, ['cull_risk_focus_behind', 'cull_risk_subject_soft']);
   assert.equal(report.worker.selectedDecision, 'review');
   assert.equal(report.worker.strictDecision, 'reject');
   assert.equal(report.worker.motionDecision, 'keep');

@@ -3,7 +3,7 @@ import type { UploadedFile, CullingResult, CullingGenre, CullingDecision, Cullin
 import { CULLING_GENRES, CULLING_INTENTS, CULLING_ENGINE_VERSION, CULLING_STRICTNESS_MODES, recommendCullingStrictness, rescoreCullingResult, getEffectiveDecision, getVerdictSource } from '../utils/cullingEngine';
 import { CULLING_TARGETS, opticsVerdict, outputScale, reliableOptics, OUTPUT_SHARP, OUTPUT_SOFT } from '../utils/cullingOptics';
 import { CullingSession } from '../services/cullingSession';
-import { applySimilarity } from '../services/cullingGroups';
+import { applySimilarity, releaseRepeats, swapRepeat } from '../services/cullingGroups';
 import { loadProfile, setLossLimit } from '../services/cullingProfileStore';
 import { LOSS_LIMITS, deliveredNeeded, safeguard } from '../utils/cullingSafeguard';
 import { SparklesIcon, StackIcon, XCircleIcon } from './icons';
@@ -196,9 +196,12 @@ const CullingView: React.FC<CullingViewProps> = ({ files, onSetFiles, addNotific
             const result = await worker.score(analysis, selectedGenre, overrideIntent ?? previous?.intent ?? intent, selectedTarget, initialStrictness);
             workMap.set(file.id, { ...result, manualDecision: workMap.get(file.id)?.manualDecision });
           } catch (error) {
-            if ((error as Error).name === 'AbortError' || cancelledRef.current) throw error;
+            // Without a working measurement the rest would only be marked unreadable.
+            if ((error as Error).name === 'AbortError' || cancelledRef.current || worker.failed) throw error;
             failed += 1;
-            workMap.set(file.id, {
+            // A failed remeasurement does not erase what is already known about the photo.
+            const known = workMap.get(file.id);
+            if (known?.engineVersion !== CULLING_ENGINE_VERSION || known.analysisStatus !== 'done') workMap.set(file.id, {
               metrics: { hash: '', meanLuma: 0, sharpnessScore: 0, exposureScore: 0, highlightClipping: 0,
                 shadowClipping: 0, contrastScore: 0, noiseScore: 0, compositionScore: 0, nativeSharpness: 0 },
               finalScore: 0, decision: 'review', manualDecision: workMap.get(file.id)?.manualDecision,
@@ -302,7 +305,24 @@ const CullingView: React.FC<CullingViewProps> = ({ files, onSetFiles, addNotific
     const next = new Map(mapRef.current), current = next.get(id);
     if (!current) return;
     next.set(id, { ...current, manualDecision: allowToggle && current.manualDecision === decision ? undefined : decision });
-    setCullingMap(next); commitToFiles(next, tr('cull_manual_decision'));
+    const judged = releaseRepeats(files, next, genre, strictnessMode, profile.genres[genre]);
+    mapRef.current = judged; setCullingMap(judged); commitToFiles(judged, tr('cull_manual_decision'));
+  };
+  /** The frame that stays instead of this one, while this one is out. */
+  const staysFor = (id: string) => {
+    const result = cullingMap.get(id);
+    return result?.repeatOf && getEffectiveDecision(result) === 'reject' ? files.find(file => file.id === result.repeatOf) : undefined;
+  };
+  const inspect = (id: string) => setInspectionIds([id, staysFor(id)?.id].filter((value): value is string => !!value));
+  const swap = (id: string) => {
+    if (sessionRef.current || !staysFor(id)) return;
+    const next = swapRepeat(files, mapRef.current, id, genre, strictnessMode, profile.genres[genre]);
+    // The frame leaves a filtered queue: go on with the next one that is still out.
+    if (showFocus && focusFilter !== 'all' && id === currentId) {
+      const rest = focusVisibleFiles.slice(focusVisibleFiles.findIndex(file => file.id === id) + 1);
+      setFocusedId(rest.find(file => next.get(file.id) === mapRef.current.get(file.id))?.id ?? null);
+    }
+    mapRef.current = next; setCullingMap(next); commitToFiles(next, tr('cull_pair_history'));
   };
   const applyEyeSelection = (picks: Map<string, { score: number; why: string[] }>) => {
     if (sessionRef.current) return;
@@ -346,6 +366,15 @@ const CullingView: React.FC<CullingViewProps> = ({ files, onSetFiles, addNotific
   }, [files, cullingMap]);
 
   const scored = files.length - counts.none;
+  const timeNotes = useMemo(() => {
+    const untimed = files.filter(file => {
+      const result = cullingMap.get(file.id);
+      return result?.engineVersion === CULLING_ENGINE_VERSION && result.analysisStatus === 'done' && !Number.isFinite(result.exif?.captureTimeMs);
+    });
+    const numbered = untimed.filter(file => /\d/.test(file.file.name.replace(/\.[^.]*$/, ''))).length;
+    return [['cull_untimed', numbered], ['cull_unordered', untimed.length - numbered]].flatMap(([key, count]) =>
+      count ? [tr(key as string).replace('{count}', String(count))] : []);
+  }, [files, cullingMap, t]);
   const showFocus = mode === 'focus' && !isRunning && scored > 0;
 
   const groups = useMemo(() => director ? moments(files, cullingMap) : [], [files,cullingMap,director]);
@@ -383,11 +412,13 @@ const CullingView: React.FC<CullingViewProps> = ({ files, onSetFiles, addNotific
 
   const decide = (id: string, decision: CullingDecision) => {
     if (sessionRef.current) return;
-    const next = new Map(mapRef.current), current = next.get(id);
+    let next = new Map(mapRef.current);
+    const current = next.get(id);
     if (!current) return;
     const currentIndex = focusVisibleFiles.findIndex(file => file.id === id);
     const nextAfterCurrent = focusVisibleFiles[currentIndex + 1]?.id;
     next.set(id, { ...current, manualDecision: decision });
+    next = releaseRepeats(files, next, genre, strictnessMode, profile.genres[genre]);
     mapRef.current = next;
     setCullingMap(next); commitToFiles(next, tr('cull_manual_decision'));
     if (focusFilter === 'audit' || focusFilter === 'picks') { setFocusedId(nextAfterCurrent ?? null); return; }
@@ -495,7 +526,7 @@ const CullingView: React.FC<CullingViewProps> = ({ files, onSetFiles, addNotific
         const key = event.key.toLowerCase();
         if (showFocus && key === 'z') {
           event.preventDefault();
-          setInspectionIds([selectedId]);
+          inspect(selectedId);
           return;
         }
         if (showFocus && key === 'm') {
@@ -506,6 +537,11 @@ const CullingView: React.FC<CullingViewProps> = ({ files, onSetFiles, addNotific
         if (showFocus && key === 'c' && currentSeriesMembers.length > 1) {
           event.preventDefault();
           setInspectionIds([currentId,...currentSeriesMembers.map(f=>f.id).filter(id=>id!==currentId)].slice(0,4));
+          return;
+        }
+        if (key === 'p' && staysFor(selectedId)) {
+          event.preventDefault();
+          swap(selectedId);
           return;
         }
         const decision: CullingDecision | null = key === 'k' ? 'keep' : key === 'r' ? 'review' : key === 'x' ? 'reject' : null;
@@ -551,7 +587,7 @@ const CullingView: React.FC<CullingViewProps> = ({ files, onSetFiles, addNotific
         className={`fm-contact-card group flex flex-col overflow-hidden rounded-[14px] cursor-pointer transition-all duration-150
           ${isFocused ? `ring-2 ${style?.ring ?? 'ring-fm-blue'} shadow-lg` : 'hover:border-white/20'}`}
         onClick={() => setFocusedId(file.id)}
-        onDoubleClick={() => { if (!isRunning) setInspectionIds([file.id]); }}
+        onDoubleClick={() => { if (!isRunning) inspect(file.id); }}
       >
         {/* Tenká horní barevná ryska stavu — fotka zůstává 100 % čistá bez překryvu textu */}
         <div className={`h-[2px] w-full flex-shrink-0 ${accentBar}`} aria-hidden />
@@ -561,7 +597,7 @@ const CullingView: React.FC<CullingViewProps> = ({ files, onSetFiles, addNotific
           <button
             disabled={isRunning}
             aria-label={tr('cull_inspect') + ' ' + file.file.name}
-            onClick={event => { event.stopPropagation(); setFocusedId(file.id); setInspectionIds([file.id]); }}
+            onClick={event => { event.stopPropagation(); setFocusedId(file.id); inspect(file.id); }}
             className="absolute inset-0 w-full h-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-fm-blue"
           >
             <img src={file.originalPreviewUrl} className="w-full h-full object-contain" loading="lazy" alt={file.file.name} />
@@ -758,7 +794,10 @@ const CullingView: React.FC<CullingViewProps> = ({ files, onSetFiles, addNotific
             const idx = focusVisibleFiles.findIndex(file => file.id === currentId);
             if (idx > 0) setFocusedId(focusVisibleFiles[idx - 1].id);
           }}
-          onInspect={id => setInspectionIds([id])}
+          onInspect={inspect}
+          stays={staysFor(currentId)}
+          onSwap={() => swap(currentId)}
+          notes={timeNotes}
           onCompareSeries={() => {
             if (currentSeriesMembers.length > 1) setInspectionIds([currentId,...currentSeriesMembers.map(f=>f.id).filter(id=>id!==currentId)].slice(0,4));
           }}
@@ -777,6 +816,7 @@ const CullingView: React.FC<CullingViewProps> = ({ files, onSetFiles, addNotific
               {tr('cull_title')}
             </h2>
             <p className="text-xs text-gray-400 leading-relaxed">{tr('cull_desc')}</p>
+            {timeNotes.map(note => <p key={note} role="note" className="mt-2 rounded-lg border border-amber-400/30 bg-amber-400/10 px-2.5 py-1.5 text-[11px] leading-snug text-amber-200">{note}</p>)}
             {strictnessMode === 'auto' && scored > 0 && !guarded && (
               <p className="mt-2 rounded-lg border border-white/10 bg-white/[0.03] px-2.5 py-1.5 text-[11px] leading-snug text-ink-200">
                 {tr(autoRecommendation.reason)}
@@ -978,7 +1018,7 @@ const CullingView: React.FC<CullingViewProps> = ({ files, onSetFiles, addNotific
 
           {/* Akce */}
           <div className="mt-auto space-y-2 pt-2">
-            <button disabled={isRunning || !focusedId} onClick={() => { if (focusedId) setInspectionIds([focusedId]); }}
+            <button disabled={isRunning || !focusedId} onClick={() => { if (focusedId) inspect(focusedId); }}
               className="w-full py-2.5 rounded-xl bg-elevated border border-border-subtle text-xs font-bold disabled:opacity-40">{tr('cull_inspect')}</button>
             <button disabled={isRunning || selectedCompareIds.length < 2} onClick={() => setInspectionIds(selectedCompareIds)}
               className="w-full py-2.5 rounded-xl bg-elevated border border-fm-blue text-xs font-bold disabled:opacity-40">{tr('cull_compare_open')} ({selectedCompareIds.length}/4)</button>
@@ -1077,6 +1117,7 @@ const CullingView: React.FC<CullingViewProps> = ({ files, onSetFiles, addNotific
       {inspectionFiles.length > 0 && <CullingCompare key={inspectionIds.join('|')} files={inspectionFiles} results={cullingMap}
         initialZoom={mode === 'focus' ? 1 : 'fit'}
         onDecision={(id, decision) => setManualDecision(id, decision, true)}
+        onSwap={swap}
         onFocusRegions={(ids, regions) => { void updateSelection(ids, regions); }}
         onIntentChange={(id, value) => { void updateSelection([id], undefined, value); }} busy={isRunning} onClose={() => setInspectionIds([])} />}
     </div>

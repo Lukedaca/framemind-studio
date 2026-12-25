@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { CullingDecision, CullingOutputTarget, CullingResult, UploadedFile } from '../types';
-import { CULLING_ENGINE_VERSION, getEffectiveDecision } from '../utils/cullingEngine';
+import { CULLING_ENGINE_VERSION, getEffectiveDecision, subjectBlur, subjectNotSharp } from '../utils/cullingEngine';
+import { CLEARLY_SHARPER } from '../utils/cullingThin';
 import { opticsVerdict, outputScale, reliableOptics, OUTPUT_SHARP, OUTPUT_SOFT } from '../utils/cullingOptics';
 
 /** Decision colours shared by the dock, the queue and the progress bar. */
@@ -42,6 +43,10 @@ interface CullingFocusProps {
   onDecide: (id: string, decision: CullingDecision) => void;
   onBack: () => void;
   onInspect: (id: string) => void;
+  /** The frame that stays instead of the current one. */
+  stays?: UploadedFile;
+  onSwap: () => void;
+  notes: string[];
   onCompareSeries: () => void;
   onRestart: () => void;
   onShowGrid: () => void;
@@ -65,11 +70,15 @@ export function formatExifStrip(exif: CullingResult['exif']): string | null {
 }
 
 /** One sentence that explains the suggestion for the chosen delivery size. */
-function explain(result: CullingResult | undefined, target: CullingOutputTarget, tr: (key: string) => string): string {
+function explain(result: CullingResult | undefined, target: CullingOutputTarget, tr: (key: string) => string, stays?: { name: string; result?: CullingResult }): string {
   if (!result || result.engineVersion !== CULLING_ENGINE_VERSION || result.analysisStatus !== 'done') return tr('cull_focus_unmeasured');
   const name = tr('cull_target_name_' + target);
   let sentence: string;
-  if (result.rejectionKind === 'series') return tr('cull_reason_series_extra') + '.';
+  if (result.rejectionKind === 'series') {
+    if (!stays) return tr('cull_reason_series_extra') + '.';
+    const sharper = !!stays.result && subjectBlur(result.metrics, target)! - subjectBlur(stays.result.metrics, target)! >= CLEARLY_SHARPER;
+    return tr(sharper ? 'cull_focus_s_repeat_sharper' : 'cull_focus_s_repeat').replace('{file}', stays.name);
+  }
   if (result.reasons.includes('cull_reason_optics_motion_blur')) {
     sentence = tr('cull_focus_s_motion').replace('{target}', name);
   } else if (result.reasons.includes('cull_reason_optics_subject_blur')) {
@@ -78,8 +87,12 @@ function explain(result: CullingResult | undefined, target: CullingOutputTarget,
     sentence = tr('cull_focus_s_series_blur').replace('{target}', name);
   } else if (result.reasons.includes('cull_reason_severe_exposure')) {
     sentence = tr('cull_focus_s_exposure').replace('{target}', name);
+  } else if (result.decision === 'reject') {
+    // The reason that rejected it, not a general note on sharpness. Reject reasons come first.
+    sentence = tr(result.reasons[0]) + '.';
   } else if (reliableOptics(result.metrics.optics)) {
-    const kind = opticsVerdict(result.metrics.optics, target).kind;
+    const measured = opticsVerdict(result.metrics.optics, target).kind;
+    const kind = /-sharp$/.test(measured) && subjectNotSharp(result.metrics, target) ? 'subject-soft' : measured;
     sentence = tr({
       'subject-sharp': 'cull_focus_s_sharp',
       'frame-sharp': 'cull_focus_s_frame_sharp',
@@ -95,6 +108,7 @@ function explain(result: CullingResult | undefined, target: CullingOutputTarget,
   }
   const extra = result.risks.filter(r =>
     r === 'cull_risk_optics_motion' ||
+    r === 'cull_risk_subject_soft' ||
     r === 'cull_risk_series_alternative' ||
     r === 'cull_risk_duplicate' ||
     r === 'cull_risk_channel_clip' ||
@@ -105,7 +119,7 @@ function explain(result: CullingResult | undefined, target: CullingOutputTarget,
 }
 
 const CullingFocus: React.FC<CullingFocusProps> = props => {
-  const { files, visibleFiles, results, currentId, target, filter, onFilterChange, seriesMembers, busy, finished, showMap, onToggleMap, showShortcuts, onToggleShortcuts, tr } = props;
+  const { files, visibleFiles, results, currentId, target, filter, onFilterChange, seriesMembers, busy, finished, showMap, onToggleMap, showShortcuts, onToggleShortcuts, stays, tr } = props;
   const queueRef = useRef<HTMLElement>(null);
   const { director, moment, cs } = props;
   const [goal, setGoal] = useState(()=>Number(localStorage.getItem('fm.goal')) || Math.max(1,Math.round(files.length*.15)));
@@ -125,7 +139,7 @@ const CullingFocus: React.FC<CullingFocusProps> = props => {
   const optics = result?.engineVersion === CULLING_ENGINE_VERSION && result.analysisStatus === 'done' && reliableOptics(result.metrics.optics) ? result.metrics.optics! : undefined;
   const scale = optics ? outputScale(target, optics.sourceWidth, optics.sourceHeight) : 1;
   const verdict = optics ? opticsVerdict(optics, target) : undefined;
-  const sharpLabel = verdict?.sharpUpTo === undefined ? null : verdict.sharpUpTo >= Math.max(optics!.sourceWidth, optics!.sourceHeight)
+  const sharpLabel = verdict?.sharpUpTo === undefined || subjectNotSharp(result!.metrics, target) ? null : verdict.sharpUpTo >= Math.max(optics!.sourceWidth, optics!.sourceHeight)
     ? tr('cull_focus_sharp_full') : tr('cull_focus_sharp_to').replace('{px}', verdict.sharpUpTo.toLocaleString('cs-CZ'));
   const exifLabel = formatExifStrip(result?.exif);
   const seriesIndex = file && seriesMembers.length > 1 ? seriesMembers.findIndex(m => m.id === file.id) + 1 : 0;
@@ -193,7 +207,9 @@ const CullingFocus: React.FC<CullingFocusProps> = props => {
           </div>
         ) : (
           <>
-            <div className="proof-photo">
+            <div className={'proof-photo' + (stays ? ' pair' : '')}>
+              <figure>
+              {stays && <figcaption style={{ color: FOCUS_COLORS.reject }}>{tr('cull_pair_out')} <span>{file.file.name}</span></figcaption>}
               <div className="relative max-h-full max-w-full">
                 <img key={file.id} ref={image} onLoad={draw}
                   onPointerMove={e=>{ if (!director) return; const b=e.currentTarget.getBoundingClientRect();
@@ -216,6 +232,13 @@ const CullingFocus: React.FC<CullingFocusProps> = props => {
                   </div>
                 )}
               </div>
+              </figure>
+              {stays && <figure data-testid="culling-pair-stays">
+                <figcaption style={{ color: FOCUS_COLORS.keep }}>{tr('cull_pair_stays')} <span>{stays.file.name}</span></figcaption>
+                <img key={stays.id} src={stays.originalPreviewUrl} alt={stays.file.name} draggable={false}
+                  onClick={() => { if (!busy) props.onInspect(file.id); }} title={tr('cull_focus_detail') + ' (Z)'}
+                  className="block max-w-full cursor-zoom-in object-contain" />
+              </figure>}
             </div>
 
             <div className="camera">
@@ -283,6 +306,7 @@ const CullingFocus: React.FC<CullingFocusProps> = props => {
                     ['Z', tr('cull_focus_detail')],
                     ['M', tr('cull_focus_where_sharp')],
                     ['C', tr('cull_focus_compare_series')],
+                    ['P', tr('cull_pair_swap')],
                     ['Ctrl+Z', tr('retouch_undo')],
                   ].map(([k, desc]) => (
                     <div key={k} className="flex items-center justify-between gap-2">
@@ -301,8 +325,13 @@ const CullingFocus: React.FC<CullingFocusProps> = props => {
                 <p className="mt-0.5 font-display text-[21px] leading-tight" style={{ color: effective ? FOCUS_COLORS[effective] : undefined }}>
                   {effective ? tr('cull_decision_' + effective) : '—'}
                 </p>
-                <p className="mt-0.5 text-[13px] leading-snug text-ink-200">{explain(result, target, tr)}</p>
+                <p className="mt-0.5 text-[13px] leading-snug text-ink-200">{explain(result, target, tr, stays && { name: stays.file.name, result: results.get(stays.id) })}</p>
               </div>
+              {stays && <button type="button" disabled={busy} onClick={props.onSwap}
+                title={tr('cull_pair_swap_hint').replace('{out}', file.file.name).replace('{stays}', stays.file.name)}
+                className="flex flex-shrink-0 items-center gap-2 rounded border border-white/25 px-3 py-2 text-[13px] text-ink-50 disabled:opacity-40">
+                <span>{tr('cull_pair_swap')}</span><span className="fm-kbd">P</span>
+              </button>}
               <div role="group" aria-label={tr('cull_focus_choice_group')} className="flex flex-shrink-0 gap-2">
                 {DECISIONS.map(d => {
                   const hinted = (effective ?? suggestion) === d;
@@ -360,6 +389,7 @@ const CullingFocus: React.FC<CullingFocusProps> = props => {
             </button>
             <p className="text-[11px] text-ink-300">{cs ? 'Nejprve nejisté snímky, pak návrhy na vyřazení' : 'Uncertain photos first, then suggested rejects'}</p>
           </>}
+          {props.notes.map(note => <p key={note} role="note" className="text-[11px] leading-snug text-amber-200">{note}</p>)}
           <div className="flex flex-col gap-1 pt-1 max-md:flex-row max-md:flex-wrap" role="group" aria-label={tr('cull_filter_all')}>
             {filterChips.map(chip => (
               <button

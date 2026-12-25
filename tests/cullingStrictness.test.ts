@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CullingMetrics, CullingOutputTarget, CullingResult, CullingStrictnessLevel, UploadedFile } from '../types';
-import { applySimilarity } from '../services/cullingGroups';
+import { applySimilarity, releaseRepeats, swapRepeat } from '../services/cullingGroups';
 import type { CullingSession } from '../services/cullingSession';
 import {
   buildCullingResult,
@@ -8,6 +8,7 @@ import {
   getEffectiveDecision,
   recommendCullingStrictness,
   rescoreCullingResult,
+  subjectNotSharp,
   type SimilarityInput,
 } from '../utils/cullingEngine';
 import { readMetrics, summarizeNativeSamples } from '../utils/cullingMetrics';
@@ -313,6 +314,21 @@ describe('focus behind the subject', () => {
   });
 });
 
+describe('subject in front of a softer background', () => {
+  const judge = (blur: number, aroundBlur: number, edges = 14) => buildCullingResult({ metrics: { ...baseScene(),
+    optics: makeOptics(1, 1, { subjectTileCount: 0 }), depth: { version: 1, edges: 500, softFront: 90, sharpFront: 10, sharpEdges: 41, softEdges: 323 },
+    subject: { version: 1, edges, blur, aroundEdges: 408, aroundBlur } } as CullingMetrics, aspectRatio: 1.5, source: 'image' }, 'sport');
+
+  it('is not a photo focused behind the subject', () => {
+    const result = judge(1.15, 1.67); // measured on a sharp player whom the outlines alone rejected
+    expect(result.decision).not.toBe('reject');
+    expect([...result.reasons, ...result.risks].filter(key => /focus_behind/.test(key))).toEqual([]);
+  });
+  it('needs a measured subject that is really sharper', () => {
+    for (const result of [judge(1.6, 1.67), judge(1.7, 1.5), judge(1.15, 1.67, 5)]) expect(result.reasons).toContain('cull_reason_focus_behind');
+  });
+});
+
 describe('soft subject', () => {
   const judge = (blur: number, aroundBlur: number, level: CullingStrictnessLevel = 'balanced', target: CullingOutputTarget = 'full',
     intent: 'standard' | 'motion' = 'standard', edges = 60) => buildCullingResult({ metrics: { ...baseScene(),
@@ -333,6 +349,19 @@ describe('soft subject', () => {
 });
 
 const across = Array.from({ length: 1024 }, (_, i) => i % 32), down = Array.from({ length: 1024 }, (_, i) => Math.floor(i / 32));
+
+describe('subject that may be soft', () => {
+  const judge = (blur: number) => buildCullingResult({ metrics: { ...baseScene(), optics: makeOptics(0.4, 0.4, { subjectTileCount: 0 }),
+    subject: { version: 1, edges: 60, blur, aroundEdges: 80, aroundBlur: blur } } as CullingMetrics, aspectRatio: 1.5, source: 'image' }, 'sport');
+
+  it('never calls a soft subject sharp and asks when it is clearly soft', () => {
+    expect(judge(1).reasons).toContain('cull_reason_optics_sharp');
+    expect(judge(1.3).reasons).not.toContain('cull_reason_optics_sharp'); expect(judge(1.3).risks).not.toContain('cull_risk_subject_soft');
+    expect([1, 1.3, 1.6].map(blur => subjectNotSharp(judge(blur).metrics, 'full'))).toEqual([false, true, true]);
+    expect(subjectNotSharp(judge(1.6).metrics, 'web')).toBe(false); // small delivery hides it
+    expect(judge(1.6)).toMatchObject({ decision: 'review' }); expect(judge(1.6).risks).toContain('cull_risk_subject_soft');
+  });
+});
 
 describe('repeated moments', () => {
   const frame = (seconds: number, blur = 0.5) => {
@@ -367,6 +396,36 @@ describe('repeated moments', () => {
     expect(out(map)).not.toContain(2);
   });
 
+  it('points every repeat at a frame that stays', async () => {
+    const map = await run(shoot());
+    for (const [, r] of map) if (r.rejectionKind === 'series') expect(getEffectiveDecision(map.get(r.repeatOf!)!)).not.toBe('reject');
+    expect([...map.values()].filter(r => r.repeatOf)).toHaveLength(12);
+  });
+
+  it('brings a moment back when the frame that stood for it is rejected by hand', async () => {
+    const map = await run(shoot()), [first, stays] = [...map].find(([, r]) => r.repeatOf)!, keeper = stays.repeatOf!;
+    map.set(keeper, { ...map.get(keeper)!, manualDecision: 'reject' });
+    const files = [...map.keys()].map(id => ({ id, file: { name: id + '.jpg' } }) as UploadedFile);
+    const next = releaseRepeats(files, map, 'sport', 'balanced');
+    const moment = [...next].filter(([id]) => Math.floor(Number(id) / 3) === Math.floor(Number(first) / 3));
+    expect(moment.filter(([, r]) => getEffectiveDecision(r) !== 'reject')).toHaveLength(1);
+    const untouched = [...map].filter(([, r]) => r.repeatOf && r.repeatOf !== keeper);
+    for (const [id, r] of untouched) expect(next.get(id)).toBe(r);
+  });
+
+  it('swaps the pair and swaps it back, and every other moment stays as it was', async () => {
+    const map = await run(shoot()), files = [...map.keys()].map(id => ({ id, file: { name: id + '.jpg' } }) as UploadedFile);
+    const [id, before] = [...map].find(([, r]) => r.repeatOf)!, stays = before.repeatOf!;
+    const swapped = swapRepeat(files, map, id, 'sport', 'balanced');
+    expect(getEffectiveDecision(swapped.get(id)!)).toBe('keep');
+    expect(getEffectiveDecision(swapped.get(stays)!)).toBe('reject'); expect(swapped.get(stays)!.repeatOf).toBe(id);
+    const moment = [...swapped].filter(([k]) => Math.floor(Number(k) / 3) === Math.floor(Number(id) / 3));
+    expect(moment.filter(([, r]) => getEffectiveDecision(r) !== 'reject').map(([k]) => k)).toEqual([id]);
+    for (const [k, r] of map) if (!moment.some(([m]) => m === k)) expect(swapped.get(k)).toBe(r);
+    const back = swapRepeat(files, swapped, stays, 'sport', 'balanced');
+    expect(out(back)).toEqual(out(map)); expect(back.get(id)!.repeatOf).toBe(stays);
+  });
+
   it('never removes frames kept by hand or belonging to a stack', async () => {
     const map = await run(shoot({ 3: { manualDecision: 'keep' }, 4: { manualDecision: 'review' }, 5: { manualDecision: 'keep' }, 6: { intent: 'stack' }, 7: { intent: 'stack' } }));
     for (const id of ['3', '4', '5', '6', '7']) expect(map.get(id)!.reasons).not.toContain('cull_reason_series_extra');
@@ -376,25 +435,47 @@ describe('repeated moments', () => {
 describe('repeats', () => {
   const at = (seconds: number[], pictures = seconds.map(() => across), quality = seconds.map(() => 0)) =>
     seconds.map((s, i) => ({ time: s * 1000, luma: pictures[i], quality: quality[i] }));
+  const named = (names: string[], pictures = names.map(() => across)) => names.map((name, i) => ({ name, luma: pictures[i], quality: 0 }));
   const { conservative, balanced, strict } = REPEAT_LIMIT;
+  /** Between the same and a different picture: unlikeness 1 - cos(angle). */
+  const turned = (unlike: number) => across.map((v, i) => v * (1 - unlike) + down[i] * Math.sqrt(1 - (1 - unlike) ** 2));
 
-  it('drops the weaker frame', () => {
-    expect([...repeats(at([0, 1], undefined, [1, -1]), balanced)]).toEqual([1]);
-    expect([...repeats(at([0, 1], undefined, [-1, 1]), balanced)]).toEqual([0]);
+  it('drops the weaker frame and names the one that stays', () => {
+    expect([...repeats(at([0, 1], undefined, [1, -1]), balanced)]).toEqual([[1, 0]]);
+    expect([...repeats(at([0, 1], undefined, [-1, 1]), balanced)]).toEqual([[0, 1]]);
   });
-  it('keeps a different picture taken a second later and the same picture taken much later', () => {
+  it('keeps a different picture taken a second later and the same picture taken later', () => {
     expect(repeats(at([0, 1], [across, down]), balanced).size).toBe(0);
-    expect(repeats(at([0, 10]), balanced).size).toBe(1); // an unchanged portrait
     expect(repeats(at([0, 300]), strict).size).toBe(0);
+  });
+  it('removes only frames that resemble the frame that stays, never through a third one', () => {
+    // 0 resembles 1 and 1 resembles 2, but 0 and 2 are different pictures.
+    const pictures = [turned(0), turned(0.4), turned(1)];
+    expect([...repeats(at([0, 1, 2], pictures, [2, 1, 0]), balanced)]).toEqual([[1, 0]]);
   });
   it('measures a long burst by real time, not frame by frame', () => {
     const burst = at(Array.from({ length: 300 }, (_, i) => i)), stays = 300 - repeats(burst, balanced).size;
-    expect(stays).toBeGreaterThan(3); expect(stays).toBeLessThan(30);
+    expect(stays).toBeGreaterThan(20); expect(stays).toBeLessThan(70);
   });
-  it('follows strictness and leaves frames without a capture time alone', () => {
-    const items = at(Array.from({ length: 60 }, (_, i) => i * i));
-    const [soft, middle, hard] = [conservative, balanced, strict].map(limit => repeats(items, limit).size);
-    expect(soft).toBeLessThan(middle); expect(middle).toBeLessThan(hard);
-    expect(repeats(items.map(item => ({ ...item, time: undefined })), strict).size).toBe(0);
+  it('follows strictness', () => {
+    // Three pairs a minute apart: nearly the same, different framing, and the same scene 8 s later.
+    const items = at([0, 1, 60, 61, 120, 128], [turned(0), turned(0.2), turned(0), turned(0.45), turned(0), turned(0.55)]);
+    expect([conservative, balanced, strict].map(limit => repeats(items, limit).size)).toEqual([1, 2, 3]);
+  });
+  it('lets a clearly sharper subject win over the score, a small difference decides nothing', () => {
+    const pair = (a: number, b: number) => at([0, 1], undefined, [1, -1]).map((item, i) => ({ ...item, blur: [a, b][i] }));
+    expect([...repeats(pair(1, 0.6), balanced)]).toEqual([[0, 1]]);
+    expect([...repeats(pair(0.8, 0.6), balanced)]).toEqual([[1, 0]]);
+  });
+  it('finds repeats without a capture time from the picture and the file number', () => {
+    expect([...repeats(named(['IMG_9998.jpg', 'IMG_9999.jpg', 'IMG_0001.jpg']), balanced).keys()]).toHaveLength(2);
+    expect(repeats(named(['IMG_0010.jpg', 'IMG_0400.jpg']), balanced).size).toBe(0); // the same place much later
+    expect(repeats(named(['IMG_0010.jpg', 'DSC_0011.jpg']), balanced).size).toBe(0); // another camera
+    expect(repeats(named(['IMG_0010.jpg', 'IMG_0011.jpg'], [across, down]), balanced).size).toBe(0);
+    expect(repeats(named(['finale.jpg', 'start.jpg']), strict).size).toBe(0); // nothing tells the order
+  });
+  it('never removes locked frames and keeps them instead of a better one', () => {
+    const items = at([0, 1, 2], undefined, [2, 0, 1]).map((item, i) => ({ ...item, locked: i === 1 }));
+    expect([...repeats(items, balanced)].sort()).toEqual([[0, 1], [2, 1]]);
   });
 });

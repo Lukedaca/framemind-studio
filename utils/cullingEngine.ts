@@ -127,6 +127,13 @@ export function focusBehindShare(depth: CullingMetrics['depth']): number {
 /** Enough to ask the photographer, whatever the sharpness of the frame. */
 export const focusBehindSubject = (depth: CullingMetrics['depth']): boolean => focusBehindShare(depth) >= 0.9;
 /**
+ * A measured subject sharper than its surroundings disproves focus behind it, whatever the
+ * outlines say. Of 25 such rejections with a measured subject this contradicted 12; in the
+ * ten looked at in 1:1 the player was sharper than the background every time.
+ */
+const subjectSharper = ({ subject }: CullingMetrics): boolean => subject?.version === 1 &&
+  subject.edges >= 8 && subject.aroundEdges >= 15 && subject.aroundBlur! - subject.blur! >= 0.15;
+/**
  * Outlines behind the focus reject only together with edges that are not fully sharp
  * (output pixels). Measured on 26 shoots (5,515 photos, 767 delivered; chance is 14 %
  * delivered): conservative 43 photos, 1 delivered; balanced 87 and 2; strict 194 and 13.
@@ -146,6 +153,20 @@ export const SUBJECT_LIMITS: Record<CullingStrictnessLevel, { blur: number; gap:
   conservative: { blur: 1.2, gap: 0.5 }, balanced: { blur: 1.2, gap: 0.3 }, strict: { blur: 1.2, gap: 0.2 },
 };
 const SUBJECT_MIN_EDGES = 15;
+/**
+ * Output pixels. Above the first value the subject is not called sharp; from the second one
+ * the photographer is asked. It never rejects: of 46 kept photos at 1.5 px and more
+ * 15 % were delivered, as many as of any others.
+ */
+const SUBJECT_SHARP = 1.2, SUBJECT_ASK = 1.5;
+/** Blur of the main subject in output pixels, when enough of its outlines were measured. */
+export function subjectBlur(metrics: CullingMetrics, target: CullingOutputTarget): number | undefined {
+  const { subject, optics } = metrics;
+  if (!subject || subject.version !== 1 || !(subject.edges >= SUBJECT_MIN_EDGES) || !Number.isFinite(subject.blur)) return undefined;
+  return subject.blur! * (optics ? outputScale(target, optics.sourceWidth, optics.sourceHeight) : 1);
+}
+/** A sharp place elsewhere in the frame does not make a photo with a soft subject sharp. */
+export const subjectNotSharp = (metrics: CullingMetrics, target: CullingOutputTarget) => (subjectBlur(metrics, target) ?? 0) > SUBJECT_SHARP;
 export function softSubject(subject: CullingMetrics['subject'], scale: number, strictness: CullingStrictnessLevel): boolean {
   if (!subject || subject.version !== 1 || !(subject.edges >= SUBJECT_MIN_EDGES) || !(subject.aroundEdges >= SUBJECT_MIN_EDGES)) return false;
   const own = subject.blur! * scale, around = subject.aroundBlur! * scale, limit = SUBJECT_LIMITS[strictness];
@@ -188,7 +209,7 @@ export function deriveTechnicalDecision(metrics: CullingMetrics, finalScore: num
   }
   if (!focus && assessBlur && metrics.native && referenceSharpness(metrics.native) < 0.6 && metrics.native.maxLaplacianVariance >= 8 &&
       metrics.native.maxLaplacianVariance > referenceDetail(metrics.native) * 1.25) risks.push('cull_risk_detail_outside_grid');
-  if (assessBlur && !selected.length && focusBehindSubject(metrics.depth)) risks.push('cull_risk_focus_behind');
+  if (assessBlur && !selected.length && focusBehindSubject(metrics.depth) && !subjectSharper(metrics)) risks.push('cull_risk_focus_behind');
   if (metrics.highlightClipping > 0.1) risks.push('cull_risk_highlights');
   if (metrics.shadowClipping > 0.25) risks.push('cull_risk_shadows');
   if (Math.max(technical.redClip, technical.greenClip, technical.blueClip) > 0.2 && metrics.highlightClipping <= 0.1) risks.push('cull_risk_channel_clip');
@@ -196,7 +217,7 @@ export function deriveTechnicalDecision(metrics: CullingMetrics, finalScore: num
   if (assessBlur && technical.motionConfidence >= 0.6 && technical.motionBlurEstimate > 0.7) risks.push('cull_risk_direction');
   if (!risks.includes('cull_risk_highlights') && !risks.includes('cull_risk_shadows')) reasons.push('cull_reason_range');
   if (context.duplicateGroupId) {
-    if (context.isBestInGroup) reasons.push('cull_reason_best_in_group');
+    if (context.isBestInGroup && !context.seriesExtra) reasons.push('cull_reason_best_in_group');
     else {
       risks.push(context.groupKind === 'near-duplicate' ? 'cull_risk_duplicate' : 'cull_risk_series_alternative');
       if (assessBlur && !focus && (context.referenceDetailConfidence ?? 0) >= 0.3 && (context.relativeSharpness ?? 1) < 0.5 && technical.detailConfidence >= 0.3) risks.push('cull_risk_soft_vs_series');
@@ -261,9 +282,11 @@ export function deriveTechnicalDecision(metrics: CullingMetrics, finalScore: num
         : false);
   const behindLimit = FOCUS_BEHIND_LIMITS[strictness];
   const focusBehind = assessBlur && !selected.length && reliableOptics(metrics.optics) && metrics.optics.frameBlur !== undefined &&
-    metrics.optics.frameBlur * scale >= behindLimit.blur && focusBehindShare(metrics.depth) >= behindLimit.share;
+    metrics.optics.frameBlur * scale >= behindLimit.blur && focusBehindShare(metrics.depth) >= behindLimit.share && !subjectSharper(metrics);
   const subjectSoft = assessBlur && !selected.length && softSubject(metrics.subject,
     metrics.optics ? scale : 1, strictness);
+  const ownBlur = assessBlur && !selected.length ? subjectBlur(metrics, target) ?? 0 : 0;
+  if (ownBlur >= SUBJECT_ASK) risks.push('cull_risk_subject_soft');
   const opticalMotionReview = !!motion && !opticalMotionReject && (
     strictness === 'strict' ? motion.maxBlur >= 1.3 && motion.ratio >= 1.5
       : strictness === 'balanced' ? motion.maxBlur >= 1.5 && motion.ratio >= 1.7
@@ -279,7 +302,7 @@ export function deriveTechnicalDecision(metrics: CullingMetrics, finalScore: num
     const nativeOptical = optics(metrics, 'full');
     if (automaticBlur && (nativeOptical?.kind === 'subject-sharp' || nativeOptical?.kind === 'frame-sharp'))
       risks.push('cull_risk_sharpness_conflict');
-    else if (!focusBehind && !subjectSoft) reasons.push('cull_reason_optics_sharp');
+    else if (!focusBehind && !subjectSoft && !(ownBlur > SUBJECT_SHARP)) reasons.push('cull_reason_optics_sharp');
   } else if (optical && !opticalMotionReject && !opticalMotionReview) {
     risks.push(optical.kind === 'focus-elsewhere' ? 'cull_risk_optics_focus_elsewhere' : 'cull_risk_optics_soft');
   }

@@ -19,34 +19,64 @@ export function cullingInput(file: UploadedFile) {
 const measurements = new WeakMap<Blob, { metadata: Blob; source: string; focus: string; analysis: PhotoAnalysis }>();
 const duplicateProofs = new WeakMap<Blob, WeakMap<Blob, boolean>>();
 
-// One owned worker per run. Cancellation rejects every waiter immediately.
+/** The worker died or stopped answering; the photo it held may still be readable. */
+class WorkerLost extends Error {}
+/** Workers lost in a row, without a single answer between them, after which the run ends. */
+const MAX_LOST = 6;
+
+// One owned worker at a time. Cancellation rejects every waiter immediately. A lost worker
+// is replaced and its request repeated once, so one photo cannot take the rest with it.
 export class CullingSession {
-  private worker: Worker;
+  private worker!: Worker;
   private nextId = 0;
   private closed = false;
+  private lost = 0;
+  /** Ended by itself because no worker survived, not by cancelling. */
+  failed = false;
   private failure: Error = new DOMException('Culling cancelled', 'AbortError');
   private pending = new Map<number, Pending>();
 
-  constructor() {
-    this.worker = new Worker(new URL('../workers/culling.worker.ts', import.meta.url), { type: 'module' });
-    this.worker.onmessage = ({ data }: MessageEvent<CullingResponse>) => {
+  constructor() { this.start(); }
+
+  private start() {
+    const worker = this.worker = new Worker(new URL('../workers/culling.worker.ts', import.meta.url), { type: 'module' });
+    worker.onmessage = ({ data }: MessageEvent<CullingResponse>) => {
       const pending = this.pending.get(data.id);
       if (!pending) return;
+      this.lost = 0;
       this.pending.delete(data.id); clearTimeout(pending.timer);
       if (data.error) pending.reject(new Error(data.error)); else pending.resolve(data.value);
     };
-    this.worker.onerror = (event) => this.close(new Error(event.message || 'Culling worker failed'));
-    this.worker.onmessageerror = () => this.close(new Error('Unreadable culling worker response'));
+    worker.onerror = (event) => { if (this.worker === worker) this.lose(event.message || 'Culling worker failed'); };
+    worker.onmessageerror = () => { if (this.worker === worker) this.lose('Unreadable culling worker response'); };
   }
 
-  private request<T>(body: RequestBody): Promise<T> {
+  private lose(message: string) {
+    if (this.closed) return;
+    const error = new WorkerLost(message);
+    if (++this.lost >= MAX_LOST) { this.failed = true; this.close(error); return; }
+    this.worker.terminate();
+    const waiting = [...this.pending.values()]; this.pending.clear();
+    try { this.start(); } catch { this.failed = true; this.close(error); }
+    for (const pending of waiting) { clearTimeout(pending.timer); pending.reject(error); }
+  }
+
+  private async request<T>(body: RequestBody): Promise<T> {
+    try { return await this.send<T>(body); }
+    catch (error) {
+      if (!(error instanceof WorkerLost) || this.closed) throw error;
+      return this.send<T>(body);
+    }
+  }
+
+  private send<T>(body: RequestBody): Promise<T> {
     if (this.closed) return Promise.reject(this.failure);
     const id = ++this.nextId;
     return new Promise<T>((resolve, reject) => {
-      const timer = setTimeout(() => this.close(new Error('Culling worker timed out')), body.kind === 'group' ? 120_000 : 60_000);
+      const timer = setTimeout(() => this.lose('Culling worker timed out'), body.kind === 'group' ? 120_000 : 60_000);
       this.pending.set(id, { resolve: resolve as (value: unknown) => void, reject, timer });
       try { this.worker.postMessage({ ...body, id }); }
-      catch (error) { this.close(error instanceof Error ? error : new Error(String(error))); }
+      catch (error) { this.pending.delete(id); clearTimeout(timer); reject(error instanceof Error ? error : new Error(String(error))); }
     });
   }
 

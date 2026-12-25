@@ -34,7 +34,7 @@ interface LassoObject {
 import { computeAutoAdjust } from '../utils/autoAdjust';
 import { applyEditsAndExport } from '../utils/imageProcessor';
 import { EditorPreviewRenderer } from '../utils/editorPreview';
-import { applyFileEdits, INITIAL_EDITS } from '../utils/editorHistory';
+import { applyFileEdits, applyLook, INITIAL_EDITS } from '../utils/editorHistory';
 import { confirmAction } from '../utils/confirmAction';
 import {
   buildEditedFileName,
@@ -690,21 +690,7 @@ const EditorView: React.FC<EditorViewProps> = (props) => {
     const count = filesRef.current.length;
     if (!await confirmAction(t.adjust_apply_all_confirm.replace('{count}', String(count)))) return;
     const source = filesRef.current.find(f => f.id === activeFile.id)?.edits || manualEdits;
-    const tonePatch = {
-      brightness: source.brightness,
-      contrast: source.contrast,
-      saturation: source.saturation,
-      vibrance: source.vibrance,
-      shadows: source.shadows,
-      highlights: source.highlights,
-      clarity: source.clarity,
-      sharpness: source.sharpness,
-      noiseReduction: source.noiseReduction,
-    };
-    const updates: Record<string, ManualEdits> = {};
-    for (const file of filesRef.current) {
-      updates[file.id] = { ...(file.edits || INITIAL_EDITS), ...tonePatch };
-    }
+    const updates = Object.fromEntries(filesRef.current.map(file => [file.id, applyLook(source, file.edits)]));
     commitEdits(updates, t.adjust_apply_all.replace('{count}', String(count)));
     addNotification(t.adjust_apply_all_done.replace('{count}', String(count)), 'info');
   }, [activeFile, finishEdit, manualEdits, commitEdits, addNotification, t]);
@@ -836,7 +822,7 @@ const EditorView: React.FC<EditorViewProps> = (props) => {
   });
 
   const match = ()=>withBusy(cs?'Sjednocení série':'Matching series',async()=>{
-    if (!activeFile || !await confirmAction(t.adjust_apply_all_confirm.replace('{count}',String(files.length)))) return;
+    if (!activeFile || !await confirmAction(t.adjust_match_confirm.replace('{count}',String(files.length-1)))) return;
     const stats=async(f:UploadedFile)=>{
       const bmp=await createImageBitmap(f.file,{resizeWidth:128,resizeHeight:128});
       try { return sampleTone(bmp); } finally { bmp.close(); }

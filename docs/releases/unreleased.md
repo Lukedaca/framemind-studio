@@ -4,7 +4,21 @@ Current Windows preview · [FrameMind Studio 0.2.6](0.2.6.md)
 
 ## Po verzi 0.2.6 (nevydáno)
 
-Zatím žádné změny.
+- Culling hledá opakované záběry i u fotek bez času pořízení, podle obrazu a čísla souboru, a upozorní na ně.
+- Opakování odejde jen tehdy, když se přímo podobá snímku, který zůstává. Dřív stačila podobnost přes třetí snímek.
+- Vyřazené opakování je vidět vedle ponechaného snímku; klávesa P je prohodí, i v detailu 1:1.
+- Ze dvou podobných snímků zůstane ten s výrazně ostřejším hlavním objektem.
+- Neostrý hlavní objekt jde ke kontrole a Studio o něm netvrdí, že je ostrý.
+- Ostrý hráč před měkkým pozadím se už nevyřadí s důvodem, že ostření skončilo za ním.
+- U vyřazené fotky Studio napíše skutečný důvod vyřazení, ne obecnou větu o ostrosti.
+- Po pádu měření Studio pokračuje dalšími fotkami; dřív označilo všechny zbylé za nečitelné. Nepovedené
+  přeměření už nepřepíše hotový výsledek.
+- Ručně vyřazený snímek už nezastupuje okamžik: vrátí se jiný podobný.
+- Fotky importované hned po založení projektu se do něj uloží. Dřív zůstaly mimo projekt a po jeho otevření zmizely.
+- Studio se zeptá, než otevřením projektu zahodí sadu, která do žádného projektu nepatří.
+- Import RAW nepřepíše existující JPEG ve zvolené složce; uloží ho pod volným názvem a ten ohlásí.
+- **Použít na celou sadu** přenáší celý vzhled včetně teploty, křivek, HSL a tónování. Místní světlo, ořez, vodoznak a retuš
+  zůstávají u každé fotky.
 
 Kontroly: `node scripts/culling-safeguard-smoke.mjs`, `node scripts/editor-pixel-audit.mjs`,
 `node scripts/insert-object-smoke.mjs` a `node scripts/raw-redevelop-smoke.mjs [soubor.CR2]`.

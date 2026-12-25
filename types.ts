@@ -299,8 +299,10 @@ export interface CullingResult {
   relativeFocusSharpness?: number;
   referenceFocusSharpness?: number;
   rejectionKind?: 'technical' | 'redundant' | 'series';
-  /** Repeats a moment that a better frame keeps. */
+  /** Repeats a moment another frame stands for. */
   seriesExtra?: boolean;
+  /** The photo that stays instead of this one. */
+  repeatOf?: string;
   /** Ve výběru podle osobního profilu fotografa: skóre a kritéria, která rozhodla. Nikdy nemění verdikt. */
   eyePick?: { score: number; why: string[] };
   duplicateVerified?: boolean;

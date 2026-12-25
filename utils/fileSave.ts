@@ -1,4 +1,4 @@
-import { isDesktopApp, pickDesktopDirectory, saveDesktopBlob, writeDesktopBlob } from './desktopFiles';
+import { isDesktopApp, numberedName, pickDesktopDirectory, saveDesktopBlob, writeDesktopBlob } from './desktopFiles';
 import type { DesktopDirectory } from './desktopFiles';
 
 export type SupportedExportFormat = 'jpeg' | 'png';
@@ -28,6 +28,7 @@ type SaveFilePicker = (options?: {
 }>;
 
 type BrowserDirectoryHandle = {
+  name?: string;
   getFileHandle: (name: string, options?: { create?: boolean }) => Promise<{
     createWritable: () => Promise<{
       write: (data: Blob) => Promise<void>;
@@ -126,17 +127,25 @@ export const pickDirectoryForSave = async (): Promise<NativeDirectoryHandle> => 
   return directoryPicker({ mode: 'readwrite' });
 };
 
+const isFree = (directory: BrowserDirectoryHandle, name: string): Promise<boolean> =>
+  directory.getFileHandle(name).then(() => false, error => {
+    if (error?.name === 'NotFoundError') return true;
+    if (error?.name === 'TypeMismatchError') return false; // a folder of that name
+    throw error;
+  });
+
+/** Never replaces an existing file. Returns the name that was written. */
 export const saveBlobToDirectory = async (
   directoryHandle: NativeDirectoryHandle,
   blob: Blob,
   fileName: string
-) => {
-  if ('desktopPath' in directoryHandle) {
-    await writeDesktopBlob(directoryHandle, blob, fileName);
-    return;
-  }
-  const fileHandle = await directoryHandle.getFileHandle(fileName, { create: true });
-  const writable = await fileHandle.createWritable();
+): Promise<string> => {
+  if ('desktopPath' in directoryHandle) return writeDesktopBlob(directoryHandle, blob, fileName);
+  let i = 1;
+  while (!await isFree(directoryHandle, numberedName(fileName, i))) if (++i > 10000) throw Error('EXPORT_NAME_LIMIT');
+  const name = numberedName(fileName, i);
+  const writable = await (await directoryHandle.getFileHandle(name, { create: true })).createWritable();
   await writable.write(blob);
   await writable.close();
+  return name;
 };
