@@ -1,5 +1,6 @@
 
 import exifr from 'exifr';
+import { missingTurn, tiffOrientation, turnMatrix } from './orientation';
 import { rememberRawOriginal } from './rawProvenance';
 
 export const RAW_EXTENSIONS = [".cr2", ".cr3", ".nef", ".arw", ".orf", ".raf", ".dng", ".pef", ".rw2"];
@@ -91,10 +92,15 @@ const extractEmbeddedJpegs = async (file: File): Promise<Blob[]> => {
     }
 };
 
+/** Containers keep the orientation in the first directory, well inside this head. */
+const HEAD_BYTES = 262_144;
+
+const readOrientation = async (blob: Blob) => tiffOrientation(new Uint8Array(await blob.slice(0, HEAD_BYTES).arrayBuffer()));
+
 /**
- * Re-encode image through Canvas with quality and resize control.
+ * Re-encode image through Canvas with quality and resize control, turned upright.
  */
-const reEncode = (img: HTMLImageElement, options: RawConvertOptions): Promise<Blob> => {
+const reEncode = (img: HTMLImageElement, options: RawConvertOptions, turn: number): Promise<Blob> => {
     return new Promise((resolve, reject) => {
         let { width, height } = img;
 
@@ -109,13 +115,14 @@ const reEncode = (img: HTMLImageElement, options: RawConvertOptions): Promise<Bl
         }
 
         const canvas = document.createElement('canvas');
-        canvas.width = width;
-        canvas.height = height;
+        canvas.width = turn >= 5 ? height : width;
+        canvas.height = turn >= 5 ? width : height;
         const ctx = canvas.getContext('2d');
         if (!ctx) return reject(new Error('Canvas context failed'));
 
         ctx.imageSmoothingEnabled = true;
         ctx.imageSmoothingQuality = 'high';
+        ctx.setTransform(...turnMatrix(turn, width, height));
         ctx.drawImage(img, 0, 0, width, height);
 
         canvas.toBlob(
@@ -213,7 +220,8 @@ export const processRawFile = async (file: File, options: RawConvertOptions = DE
 
     // Re-encode
     const img = await loadImage(best.blob);
-    const outputBlob = await reEncode(img, options);
+    const turn = missingTurn(await readOrientation(file), await readOrientation(best.blob), img.width, img.height);
+    const outputBlob = await reEncode(img, options, turn);
     const outputName = file.name.replace(/\.[^/.]+$/, '.jpg');
     console.log(`[RAW] Output: ${outputName} (${(outputBlob.size / 1024 / 1024).toFixed(2)} MB)`);
 
