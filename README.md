@@ -199,10 +199,10 @@ přidá důvod ke kontrole, sám nezpůsobí vyřazení.
 
 Postup výběru a klávesové zkratky: [návod k lokálnímu cullingu](docs/culling.md).
 
-Opakovaný běh ve stejné relaci používá hotová měření totožných vstupních
-souborů; po zastavení tedy není potřeba znovu dekódovat dokončené snímky.
-`Přeměřit vše` tuto cache obejde. Nová relace a obnovené soubory vyžadují nové
-měření; shodný název, velikost ani čas souboru se nepovažují za důkaz totožnosti.
+Opakovaný běh používá hotová měření uložená u fotek, i po restartu Studia;
+po zastavení tedy není potřeba znovu dekódovat dokončené snímky.
+`Přeměřit vše` je obejde. Znovu importovaný soubor se měří znovu;
+shodný název, velikost ani čas souboru se nepovažují za důkaz totožnosti.
 Při relativním porovnání série se výřezy 1:1 používají jen při dostatečné opoře
 a stejných rozměrech zdrojů. Zmenšení nesmí zakrýt výrazně měkké originální
 detaily: vyřazení pak navíc vyžaduje slabý detail samotného kandidáta, nízký šum

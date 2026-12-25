@@ -9,6 +9,7 @@ import type { CULLING_SUBJECT_SOURCE } from './cullingAutomatic';
 import { measureDepth } from './cullingDepth';
 import { locateSubject, summarizeSubject } from './cullingSubject';
 import { CRITERIA_VERSION, measureCriteria } from './cullingCriteria';
+import { MEASUREMENT_VERSION } from './cullingProtocol';
 import { opticsPlan, summarizeOptics, tileBlur, tileLuma, type MeasuredTile } from './cullingOptics';
 
 /** Výřez originálu zmenšený na `outWidth`×`outHeight` (RGBA). Nikdy nezvětšuje. */
@@ -59,7 +60,7 @@ export function analyzePixels(source: PixelSource, options: AnalyzeOptions = {})
   const width = Math.max(1, Math.round(W * scale)), height = Math.max(1, Math.round(H * scale));
   const previewData = source.read(0, 0, W, H, width, height);
   const preview = { data: previewData, width, height };
-  const metrics = readMetrics(previewData, width, height);
+  const metrics: CullingMetrics = { ...readMetrics(previewData, width, height), measured: MEASUREMENT_VERSION };
   if (Math.max(W, H) > PREVIEW_MAX_SIDE) {
     const samples = nativeSampleRects(W, H, preview).map(rect =>
       readMetrics(source.read(rect.x, rect.y, rect.width, rect.height, rect.width, rect.height), rect.width, rect.height, false, false));

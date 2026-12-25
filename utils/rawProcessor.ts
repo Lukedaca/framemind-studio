@@ -1,5 +1,6 @@
 
 import exifr from 'exifr';
+import { embeddedJpeg } from './embeddedJpeg';
 import { missingTurn, tiffOrientation, turnMatrix } from './orientation';
 import { rememberRawOriginal } from './rawProvenance';
 
@@ -7,7 +8,7 @@ export const RAW_EXTENSIONS = [".cr2", ".cr3", ".nef", ".arw", ".orf", ".raf", "
 export const RAW_EXTENSIONS_STRING = RAW_EXTENSIONS.join(',');
 
 // Tento modul NENÍ RAW development engine. Extrahuje JPEG náhled vložený ve RAW
-// souboru (exifr preview/thumbnail, binární scan) a překóduje ho. UI to musí
+// souboru (podle adresářů kontejneru, jinak binárním scanem) a překóduje ho. UI to musí
 // prezentovat jako "RAW Quick Preview", nikdy jako plnohodnotnou RAW konverzi.
 export const RAW_OUTPUT_SOURCE = 'embedded-jpeg-preview' as const;
 
@@ -139,30 +140,37 @@ const reEncode = (img: HTMLImageElement, options: RawConvertOptions, turn: numbe
     });
 };
 
+/** Both ways of finding the picture end here, so both turn it upright. */
+const asPreviewFile = async (found: Blob, file: File, options: RawConvertOptions): Promise<File> => {
+    const img = await loadImage(found);
+    const turn = missingTurn(await readOrientation(file), await readOrientation(found), img.width, img.height);
+    const outputBlob = await reEncode(img, options, turn);
+    const outputName = file.name.replace(/\.[^/.]+$/, '.jpg');
+    console.log(`[RAW] Output: ${outputName} (${(outputBlob.size / 1024 / 1024).toFixed(2)} MB)`);
+    const preview = new File([outputBlob], outputName, { type: 'image/jpeg' });
+    rememberRawOriginal(preview, file);
+    return preview;
+};
+
 /**
  * Main: extract best image from RAW file, re-encode as JPEG.
  */
 export const processRawFile = async (file: File, options: RawConvertOptions = DEFAULT_OPTIONS): Promise<File> => {
     console.log(`[RAW] Processing: ${file.name} (${(file.size / 1024 / 1024).toFixed(1)} MB)`);
 
-    type Candidate = { blob: Blob; w: number; h: number; source: string };
-    const candidates: Candidate[] = [];
-
-    // --- Method 1: exifr preview (full-size embedded JPEG) ---
-    // exifr full build má preview() za runtime, ale typové definice ho nedeklarují
+    // --- Method 1: full-size JPEG at the place the file itself names. Reads and decodes only that picture. ---
     try {
-        const previewData = await (exifr as unknown as { preview(input: File): Promise<Uint8Array | undefined> }).preview(file);
-        if (previewData && previewData.length > 1000) {
-            const blob = new Blob([previewData], { type: 'image/jpeg' });
-            const { valid, width, height } = await isValidImage(blob);
-            if (valid) {
-                console.log(`[RAW] exifr.preview: ${width}x${height} (${(blob.size / 1024).toFixed(0)} KB)`);
-                candidates.push({ blob, w: width, h: height, source: 'exifr.preview' });
-            }
+        const found = await embeddedJpeg(file);
+        if (found) {
+            console.log(`[RAW] Embedded JPEG: ${found.width}x${found.height} (${(found.blob.size / 1024).toFixed(0)} KB)`);
+            return await asPreviewFile(found.blob, file, options);
         }
     } catch (e) {
-        console.warn('[RAW] exifr.preview failed:', e);
+        console.warn('[RAW] Embedded JPEG not usable, searching the whole file:', e);
     }
+
+    type Candidate = { blob: Blob; w: number; h: number; source: string };
+    const candidates: Candidate[] = [];
 
     // --- Method 2: exifr thumbnail (smaller) ---
     try {
@@ -218,16 +226,7 @@ export const processRawFile = async (file: File, options: RawConvertOptions = DE
     const best = candidates[0];
     console.log(`[RAW] Using: ${best.source} ${best.w}x${best.h}`);
 
-    // Re-encode
-    const img = await loadImage(best.blob);
-    const turn = missingTurn(await readOrientation(file), await readOrientation(best.blob), img.width, img.height);
-    const outputBlob = await reEncode(img, options, turn);
-    const outputName = file.name.replace(/\.[^/.]+$/, '.jpg');
-    console.log(`[RAW] Output: ${outputName} (${(outputBlob.size / 1024 / 1024).toFixed(2)} MB)`);
-
-    const preview = new File([outputBlob], outputName, { type: 'image/jpeg' });
-    rememberRawOriginal(preview, file);
-    return preview;
+    return asPreviewFile(best.blob, file, options);
 };
 
 export const isRawFile = (file: File): boolean => {
