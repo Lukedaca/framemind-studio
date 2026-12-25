@@ -314,6 +314,21 @@ describe('focus behind the subject', () => {
   });
 });
 
+describe('subject in front of a softer background', () => {
+  const judge = (blur: number, aroundBlur: number, edges = 14) => buildCullingResult({ metrics: { ...baseScene(),
+    optics: makeOptics(1, 1, { subjectTileCount: 0 }), depth: { version: 1, edges: 500, softFront: 90, sharpFront: 10, sharpEdges: 41, softEdges: 323 },
+    subject: { version: 1, edges, blur, aroundEdges: 408, aroundBlur } } as CullingMetrics, aspectRatio: 1.5, source: 'image' }, 'sport');
+
+  it('is not a photo focused behind the subject', () => {
+    const result = judge(1.15, 1.67); // measured on a sharp player whom the outlines alone rejected
+    expect(result.decision).not.toBe('reject');
+    expect([...result.reasons, ...result.risks].filter(key => /focus_behind/.test(key))).toEqual([]);
+  });
+  it('needs a measured subject that is really sharper', () => {
+    for (const result of [judge(1.6, 1.67), judge(1.7, 1.5), judge(1.15, 1.67, 5)]) expect(result.reasons).toContain('cull_reason_focus_behind');
+  });
+});
+
 describe('soft subject', () => {
   const judge = (blur: number, aroundBlur: number, level: CullingStrictnessLevel = 'balanced', target: CullingOutputTarget = 'full',
     intent: 'standard' | 'motion' = 'standard', edges = 60) => buildCullingResult({ metrics: { ...baseScene(),

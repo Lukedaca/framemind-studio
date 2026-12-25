@@ -87,6 +87,9 @@ function explain(result: CullingResult | undefined, target: CullingOutputTarget,
     sentence = tr('cull_focus_s_series_blur').replace('{target}', name);
   } else if (result.reasons.includes('cull_reason_severe_exposure')) {
     sentence = tr('cull_focus_s_exposure').replace('{target}', name);
+  } else if (result.decision === 'reject') {
+    // The reason that rejected it, not a general note on sharpness. Reject reasons come first.
+    sentence = tr(result.reasons[0]) + '.';
   } else if (reliableOptics(result.metrics.optics)) {
     const measured = opticsVerdict(result.metrics.optics, target).kind;
     const kind = /-sharp$/.test(measured) && subjectNotSharp(result.metrics, target) ? 'subject-soft' : measured;

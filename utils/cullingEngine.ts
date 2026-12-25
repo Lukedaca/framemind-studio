@@ -127,6 +127,13 @@ export function focusBehindShare(depth: CullingMetrics['depth']): number {
 /** Enough to ask the photographer, whatever the sharpness of the frame. */
 export const focusBehindSubject = (depth: CullingMetrics['depth']): boolean => focusBehindShare(depth) >= 0.9;
 /**
+ * A measured subject sharper than its surroundings disproves focus behind it, whatever the
+ * outlines say. Of 25 such rejections with a measured subject this contradicted 12; in the
+ * ten looked at in 1:1 the player was sharper than the background every time.
+ */
+const subjectSharper = ({ subject }: CullingMetrics): boolean => subject?.version === 1 &&
+  subject.edges >= 8 && subject.aroundEdges >= 15 && subject.aroundBlur! - subject.blur! >= 0.15;
+/**
  * Outlines behind the focus reject only together with edges that are not fully sharp
  * (output pixels). Measured on 26 shoots (5,515 photos, 767 delivered; chance is 14 %
  * delivered): conservative 43 photos, 1 delivered; balanced 87 and 2; strict 194 and 13.
@@ -202,7 +209,7 @@ export function deriveTechnicalDecision(metrics: CullingMetrics, finalScore: num
   }
   if (!focus && assessBlur && metrics.native && referenceSharpness(metrics.native) < 0.6 && metrics.native.maxLaplacianVariance >= 8 &&
       metrics.native.maxLaplacianVariance > referenceDetail(metrics.native) * 1.25) risks.push('cull_risk_detail_outside_grid');
-  if (assessBlur && !selected.length && focusBehindSubject(metrics.depth)) risks.push('cull_risk_focus_behind');
+  if (assessBlur && !selected.length && focusBehindSubject(metrics.depth) && !subjectSharper(metrics)) risks.push('cull_risk_focus_behind');
   if (metrics.highlightClipping > 0.1) risks.push('cull_risk_highlights');
   if (metrics.shadowClipping > 0.25) risks.push('cull_risk_shadows');
   if (Math.max(technical.redClip, technical.greenClip, technical.blueClip) > 0.2 && metrics.highlightClipping <= 0.1) risks.push('cull_risk_channel_clip');
@@ -275,7 +282,7 @@ export function deriveTechnicalDecision(metrics: CullingMetrics, finalScore: num
         : false);
   const behindLimit = FOCUS_BEHIND_LIMITS[strictness];
   const focusBehind = assessBlur && !selected.length && reliableOptics(metrics.optics) && metrics.optics.frameBlur !== undefined &&
-    metrics.optics.frameBlur * scale >= behindLimit.blur && focusBehindShare(metrics.depth) >= behindLimit.share;
+    metrics.optics.frameBlur * scale >= behindLimit.blur && focusBehindShare(metrics.depth) >= behindLimit.share && !subjectSharper(metrics);
   const subjectSoft = assessBlur && !selected.length && softSubject(metrics.subject,
     metrics.optics ? scale : 1, strictness);
   const ownBlur = assessBlur && !selected.length ? subjectBlur(metrics, target) ?? 0 : 0;

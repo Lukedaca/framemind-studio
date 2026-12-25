@@ -198,6 +198,10 @@ K vyřazení ho Studio navrhne, jen když zároveň ani jinde není plně ostrý
 | Vyvážený | 80 % | 0,6 px | 87 | 2 |
 | Přísný | 75 % | 0,5 px | 194 | 13 |
 
+Vyřazení ani upozornění neplatí, když je změřený hlavní objekt ostřejší než jeho okolí (aspoň o 0,15 px).
+Ve vzorku to vyvrátilo 12 z 25 takových vyřazení. V deseti prohlédnutých v detailu 1:1 byl hráč pokaždé
+ostřejší než pozadí. Tabulka je naměřená ještě bez této pojistky, vyřazených je proto ve skutečnosti méně.
+
 Měřeno na 26 zakázkách jednoho fotografa (5 515 fotek, 767 vydaných, tedy 14 %).
 S hranicemi zvolenými vždy na 25 zakázkách a použitými na zbylé vyšlo 94 vyřazených,
 z toho 5 vydaných. Limit chybných vyřazení se na toto pravidlo nevztahuje.
