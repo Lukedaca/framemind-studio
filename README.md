@@ -7,7 +7,7 @@
 </div>
 
 FrameMind Studio je open-source aplikace pro lokální provoz na vlastním počítači.
-[Stáhnout FrameMind Studio 0.2.8 pro Windows x64](https://github.com/Lukedaca/framemind-studio/releases/tag/v0.2.8) · [Změny a SHA-256](docs/releases/0.2.8.md)
+[Stáhnout FrameMind Studio 0.3.0 pro Windows x64](https://github.com/Lukedaca/framemind-studio/releases/tag/v0.3.0) · [Změny a SHA-256](docs/releases/0.3.0.md)
 
 Director seskupí související záběry. Klávesou K fotku ponecháte, R ji vrátíte ke kontrole
 a X vyřadíte. **Upravit vybrané** otevře jen vaše ruční volby K. Import a culling používají
@@ -21,7 +21,13 @@ na vyřazení. Ruční volby zůstanou zachované.
 Retuš umí věci odstranit i přidat. Nástrojem **Přidat** vezmete objekt z téže nebo jiné fotky,
 stačí kolem něj nakreslit rámeček.
 
-![Director ve FrameMind Studiu 0.2.8](demo-screenshots/studio-v028-20261225-director.webp)
+**Vlastní styl pro každou zakázku**
+
+V editoru uložte vybrané posuvníky pod vlastním názvem a přeneste je třeba jen na ruční výběr K. Každé fotce zůstane vlastní ořez, retuš i masky. Štětcem, kruhem nebo přechodem upravíte expozici, sytost, teplotu a ostrost. Jasový a barevný šum můžete tlumit zvlášť.
+
+Po vyvolání RAW lze aktuální fotku znovu zpracovat přímo z originálu a uložit do 16bitového PNG. Náhled zůstává 8bitový. Pro 16 bitů vypněte vodoznak, retuš a starší redukci šumu rozostřením. Popis, autora, práva, město, klíčová slova a hodnocení můžete uložit do samostatného XMP.
+
+![Director ve FrameMind Studiu 0.3.0](demo-screenshots/studio-v030-20261227-director.webp)
 Autorem a správcem je [Lukáš Drštička (Lukedaca)](https://github.com/Lukedaca).
 
 **Vše běží v počítači:** Studio nepoužívá modely strojového učení, cloudové služby
@@ -37,8 +43,8 @@ Desktopová verze používá **Tauri 2, Rust a Microsoft WebView2**. Rozhraní v
 je zabalené v samostatném okně aplikace. Instalovaná aplikace nepotřebuje spouštět
 Vite, terminál ani externí prohlížeč.
 
-**Klientské vydání zatím není dostupné.** Balíček 0.2.8 v
-[GitHub Releases](https://github.com/Lukedaca/framemind-studio/releases/tag/v0.2.8) je nepodepsaný
+**Klientské vydání zatím není dostupné.** Balíček 0.3.0 v
+[GitHub Releases](https://github.com/Lukedaca/framemind-studio/releases/tag/v0.3.0) je nepodepsaný
 vývojový náhled. Nedoporučujeme jej distribuovat klientům. Windows může zobrazit
 SmartScreen nebo instalaci zablokovat; vypínání ochrany není součástí instalačního postupu.
 
@@ -51,11 +57,11 @@ varování SmartScreen. [Oficiální vysvětlení Microsoftu](https://learn.micr
 Vydání pro macOS a Linux nebyla sestavena ani ověřena.
 
 Podrobnosti o sestavení, datech a ověření: [docs/desktop.md](docs/desktop.md).
-[Novinky ve verzi 0.2.8](docs/releases/0.2.8.md) · [Předchozí verze 0.2.7](docs/releases/0.2.7.md)
+[Novinky ve verzi 0.3.0](docs/releases/0.3.0.md) · [Předchozí verze 0.2.8](docs/releases/0.2.8.md)
 Navazuje na [0.1.7](docs/releases/0.1.7.md) (lokální automatika a výběr fotku po fotce), adaptivní retuš, klonovací a hojivý štětec, celé originály a označení hlavního motivu.
 Přehled dokumentace: [docs/README.md](docs/README.md).
 
-[Třináct snímků rozhraní](demo-screenshots/README.md) ukazuje verzi 0.2.8 v Chromiu na veřejných ukázkových fotkách.
+[Patnáct snímků rozhraní](demo-screenshots/README.md) ukazuje verzi 0.3.0 v Chromiu na veřejných ukázkových fotkách.
 
 ## Vývoj a spuštění ze zdrojů
 
@@ -338,8 +344,8 @@ Při odinstalaci je odstranění dat samostatná volba.
 
 - Vyvolání RAW používá 16bitový mezivýsledek a 8bitovou pracovní kopii sRGB. Opakované vyvolání tahy retuše přepočítá a ořez posune s obrazem; když polohu snímku nejde ověřit, Studio se nejdřív zeptá.
   Soubor bez použitelného vloženého JPEG nemusí jít importovat.
-- Nejsou zde uživatelské účty, serverové úložiště ani synchronizace.
-- Verze 0.2.8 prošla kontrolou typů a 322 testy ve 40 souborech. [Rozsah ověření](docs/releases/0.2.8.md)
+- Studio nemá uživatelské účty, serverové úložiště ani synchronizaci mezi zařízeními.
+- Verze 0.3.0 prošla kontrolou typů a 332 testy ve 41 souborech. [Rozsah ověření](docs/releases/0.3.0.md)
 - Instalaci na čistých Windows ani přesnost napříč žánry a fotoaparáty jsme neověřili.
 - Retuš bez modelu není ověřená na všech typech scén; velké složité oblasti mohou vyžadovat ruční dokončení.
 

@@ -7,7 +7,7 @@
 </div>
 
 FrameMind Studio is an open-source application run locally on your own computer.
-[Download FrameMind Studio 0.2.8 for Windows x64](https://github.com/Lukedaca/framemind-studio/releases/tag/v0.2.8) · [Release notes and SHA-256](docs/releases/0.2.8.md)
+[Download FrameMind Studio 0.3.0 for Windows x64](https://github.com/Lukedaca/framemind-studio/releases/tag/v0.3.0) · [Release notes and SHA-256](docs/releases/0.3.0.md)
 
 Director groups related shots. Press K to keep a frame, R to review it or X to reject it.
 **Edit selected** opens your manual picks. Import and culling use the embedded JPEG in RAW
@@ -21,7 +21,13 @@ skipping manual decisions.
 Retouching can remove things and add them. **Add** takes an object from this or another photo;
 draw a frame around it.
 
-![Director in FrameMind Studio 0.2.8](demo-screenshots/studio-v028-20261225-director.webp)
+**A personal style for each shoot**
+
+Save a named set of sliders and apply it to selected photos or just your manual K picks. Crops, retouching and masks stay with each frame. Brush, radial and linear masks adjust exposure, saturation, temperature and sharpness. Reduce luminance and colour noise independently.
+
+After developing a RAW, export the current frame directly from the original as a 16-bit PNG. The preview stays 8-bit. Disable watermark, retouching and legacy blur for 16-bit output. Export a separate XMP file with description, creator, rights, city, keywords and rating.
+
+![Director in FrameMind Studio 0.3.0](demo-screenshots/studio-v030-20261227-director.webp)
 The author and maintainer is [Lukáš Drštička (Lukedaca)](https://github.com/Lukedaca).
 
 **Everything runs on your computer:** Studio uses no machine-learning models, cloud
@@ -37,8 +43,8 @@ The desktop version uses **Tauri 2, Rust and Microsoft WebView2**. The React
 interface runs in a dedicated application window. The installed application
 does not require Vite, a terminal or an external browser.
 
-**A client release is not available yet.** The 0.2.8 package on
-[GitHub Releases](https://github.com/Lukedaca/framemind-studio/releases/tag/v0.2.8) is an unsigned
+**A client release is not available yet.** The 0.3.0 package on
+[GitHub Releases](https://github.com/Lukedaca/framemind-studio/releases/tag/v0.3.0) is an unsigned
 development preview. Do not distribute it to clients. Windows may show SmartScreen
 or block installation; disabling protection is not part of the installation instructions.
 
@@ -51,9 +57,9 @@ file origin and integrity; it does not guarantee immediate SmartScreen reputatio
 macOS and Linux packages have not been built or verified.
 
 Build, storage and verification details: [docs/desktop.md](docs/desktop.md).
-[What's new in 0.2.8 (Czech)](docs/releases/0.2.8.md) · [Previous preview 0.2.7](docs/releases/0.2.7.md)
+[What's new in 0.3.0 (Czech)](docs/releases/0.3.0.md) · [Previous preview 0.2.8](docs/releases/0.2.8.md)
 
-[Thirteen screenshots](demo-screenshots/README.md) show the 0.2.8 interface in Chromium with public sample photographs.
+[Fifteen screenshots](demo-screenshots/README.md) show the 0.3.0 interface in Chromium with public sample photographs.
 Includes adaptive retouching, clone and heal brushes, full originals and manual subject selection.
 Documentation index: [docs/README.md](docs/README.md).
 
@@ -338,8 +344,8 @@ is a separate uninstall option.
 
 - RAW development uses a 16-bit intermediate and an 8-bit sRGB working copy. Developing again recomputes retouch strokes and moves the crop with the image; Studio asks first when the photo position cannot be verified.
   Files without a usable embedded JPEG may fail to import.
-- There are no user accounts, server storage or synchronization.
-- Version 0.2.8 passed type checking and 322 tests in 40 files. [Verification scope (Czech)](docs/releases/0.2.8.md)
+- Studio has no user accounts, server storage or sync between devices.
+- Version 0.3.0 passed type checking and 332 tests in 41 files. [Verification scope (Czech)](docs/releases/0.3.0.md)
 - Clean Windows installation and accuracy across genres and cameras remain unverified.
 - Model-free retouching has not been verified on every kind of scene; large complex areas may need manual finishing.
 
