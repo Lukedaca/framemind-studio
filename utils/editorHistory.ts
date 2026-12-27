@@ -1,5 +1,5 @@
 import type { History, HistoryEntry, ManualEdits, UploadedFile } from '../types';
-import type { Darkroom } from './darkroom';
+import { GLOBAL_SECTIONS, LOOK_KEYS, lookKey } from './editControls';
 
 export const HISTORY_LIMIT = 60;
 export const INITIAL_EDITS: ManualEdits = {
@@ -12,20 +12,33 @@ export const INITIAL_EDITS: ManualEdits = {
 export function editsEqual(a: ManualEdits = INITIAL_EDITS, b: ManualEdits = INITIAL_EDITS): boolean {
   const numeric: (keyof ManualEdits)[] = ['brightness', 'contrast', 'saturation', 'vibrance', 'shadows', 'highlights', 'clarity', 'sharpness', 'noiseReduction', 'aspectRatio'];
   return numeric.every(key => a[key] === b[key])
+    && JSON.stringify(a.masks ?? []) === JSON.stringify(b.masks ?? [])
     && JSON.stringify(a.darkroom ?? {}) === JSON.stringify(b.darkroom ?? {})
     && JSON.stringify(a.cropRect ?? null) === JSON.stringify(b.cropRect ?? null)
     && JSON.stringify(a.watermark ?? INITIAL_EDITS.watermark) === JSON.stringify(b.watermark ?? INITIAL_EDITS.watermark);
 }
 
-const LOCAL_LIGHT = ['radial', 'gradient', 'x', 'y', 'radius'] as const;
-
-/** Light, colour and detail of `source` on another photo. Local light, crop and watermark belong to one picture and stay. */
-export function applyLook(source: ManualEdits, target: ManualEdits = INITIAL_EDITS): ManualEdits {
-  const { brightness, contrast, saturation, vibrance, shadows, highlights, clarity, sharpness, noiseReduction } = source;
-  const darkroom = Object.fromEntries(Object.entries(source.darkroom ?? {}).filter(([key, value]) => value && !(LOCAL_LIGHT as readonly string[]).includes(key))) as Darkroom;
-  for (const key of LOCAL_LIGHT) if (target.darkroom?.[key] !== undefined) darkroom[key] = target.darkroom[key];
-  return { ...target, brightness, contrast, saturation, vibrance, shadows, highlights, clarity, sharpness, noiseReduction,
-    darkroom: Object.keys(darkroom).length ? darkroom : undefined };
+/** Only global controls can travel. HSL is one unit because it shares a single colour band. */
+export function applyLook(source: ManualEdits, target: ManualEdits = INITIAL_EDITS, keys: ReadonlySet<string> = LOOK_KEYS): ManualEdits {
+  const next = { ...target };
+  const darkroom = { ...target.darkroom };
+  for (const section of GLOBAL_SECTIONS) {
+    for (const c of section.items) {
+      if (!keys.has(lookKey(c))) continue;
+      if (c.basic) next[c.basic] = source[c.basic];
+      if (c.tone) {
+        const value = source.darkroom?.[c.tone];
+        if (value) darkroom[c.tone] = value;
+        else delete darkroom[c.tone];
+      }
+    }
+  }
+  if (keys.has('hsl')) {
+    if (source.darkroom?.band) darkroom.band = source.darkroom.band;
+    else delete darkroom.band;
+  }
+  next.darkroom = Object.keys(darkroom).length ? darkroom : undefined;
+  return next;
 }
 
 /** Commit a complete gesture once; never modify the imported File. */

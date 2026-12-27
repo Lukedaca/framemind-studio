@@ -1,16 +1,16 @@
 export type Darkroom = Partial<Record<'temperature'|'tint'|'black'|'white'|'haze'|'red'|'green'|'blue'|
-  'low'|'mid'|'high'|'hue'|'sat'|'light'|'band'|'radius'|'x'|'y'|'radial'|'gradient'|'shade'|'tone'|'shine',number>>;
+  'low'|'mid'|'high'|'hue'|'sat'|'light'|'band'|'radius'|'x'|'y'|'radial'|'gradient'|'shade'|'tone'|'shine'|'lumaNoise'|'chromaNoise',number>>;
 const unit=(x:number)=>Math.min(1,Math.max(0,x));
 const limit=(n:number)=>Math.max(-100,Math.min(100,Math.round(n)));
 
 // Piecewise linear curves, split toning and feathered masks in output coordinates.
-export function grade(data:Uint8ClampedArray,w:number,h:number,d:Darkroom,zebra=false) {
+export function grade(data:Uint8ClampedArray | Float32Array,w:number,h:number,d:Darkroom,zebra=false,top=0) {
   const {temperature=0,tint=0,black=0,white=0,haze=0,red=0,green=0,blue=0,low=0,mid=0,high=0,
     hue=0,sat=0,light=0,band=0,radius=40,x=50,y=50,radial=0,gradient=0,shade=0,tone=0,shine=0}=d;
   const curve=[black*.6,64+low*.6,128+mid*.6,192+high*.6,255+white*.6];
   for(let i=0;i<data.length;i+=4) {
     let r=data[i],g=data[i+1],b=data[i+2];
-    const px=i/4%w, py=Math.floor(i/4/w);
+    const px=i/4%w, py=top+Math.floor(i/4/w);
     if (hue || sat || light) {
       const hi=Math.max(r,g,b),lo=Math.min(r,g,b),c=hi-lo;
       if(c>0) {

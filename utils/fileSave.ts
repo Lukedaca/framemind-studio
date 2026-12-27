@@ -73,7 +73,7 @@ export const buildEditedFileName = (originalName: string, format: SupportedExpor
 
 export const downloadBlob = async (blob: Blob, fileName: string): Promise<void> => {
   if (isDesktopApp()) {
-    await saveDesktopBlob(blob, fileName, blob.type === 'image/png' ? 'png' : 'jpeg');
+    await saveDesktopBlob(blob, fileName, blob.type === 'application/rdf+xml' ? 'xmp' : blob.type === 'image/png' ? 'png' : 'jpeg');
     return;
   }
   const url = URL.createObjectURL(blob);

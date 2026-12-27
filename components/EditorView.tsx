@@ -2,11 +2,15 @@ import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import CanvasViewport, { type CanvasViewportHandle, type RetouchTool } from './editor/CanvasViewport';
 import { sampleRetouch, type SampleStroke, type SamplePatch } from '../services/sampleRetouch';
 import AdjustPanel from './editor/AdjustPanel';
+import StyleDialog from './editor/StyleDialog';
 import { ProofButton } from './ProofWindow';
 import ToolDock from './editor/ToolDock';
 import DeliveryPanel from './editor/DeliveryPanel';
+import CaptionPanel from './editor/CaptionPanel';
+import { toXmp } from '../utils/xmp';
 import { matchTone, sampleTone } from '../utils/darkroom';
-import { developRaw, type RawRecipe } from '../services/rawDevelop';
+import { decodeRaw, developRaw, type RawRecipe } from '../services/rawDevelop';
+import { renderRawPng } from '../services/rawPng';
 import { storePatch,storeMask,withOp,flatten,thinMask,changedAreas,type RetouchParams } from '../services/retouchStack';
 import { mapCrop, matchGeometry, replayRetouch } from '../services/redevelop';
 import { isIdentity } from '../utils/registerImage';
@@ -121,6 +125,7 @@ const EditorView: React.FC<EditorViewProps> = (props) => {
   const { t,language } = useTranslation();
   const cs=language==='cs';
   const [clean,setClean]=useState(false);
+  const [syncOpen, setSyncOpen] = useState(false);
   const [panel,setPanel]=useState(()=>Number(localStorage.getItem('fm.panel'))||340);
   const [thumb,setThumb]=useState(()=>Number(localStorage.getItem('fm.thumb'))||80);
   const [zebra,setZebra]=useState(false);
@@ -701,7 +706,7 @@ const EditorView: React.FC<EditorViewProps> = (props) => {
     const e = file.edits;
     return e.brightness !== 0 || e.contrast !== 0 || e.saturation !== 0 || e.vibrance !== 0 ||
       e.shadows !== 0 || e.highlights !== 0 || e.clarity !== 0 || e.sharpness !== 0 ||
-      e.noiseReduction !== 0 || !!e.aspectRatio || !!e.cropRect || !!e.darkroom;
+      e.noiseReduction !== 0 || !!e.aspectRatio || !!e.cropRect || !!e.darkroom || !!e.masks?.length;
   };
 
   // --- Export ---
@@ -734,6 +739,15 @@ const EditorView: React.FC<EditorViewProps> = (props) => {
       setBusyLabel(null);
     }
   };
+
+  const handleRawPng = () => withBusy('RAW → PNG 16 bit', async () => {
+    if (!activeFile?.originalFile || !activeFile.rawRecipe || activeFile.retouchStack) return;
+    const { originalFile, rawRecipe, baseFile } = activeFile;
+    const raw = await decodeRaw(originalFile, rawRecipe, baseFile);
+    if (cancel.current) return;
+    const blob = await renderRawPng(raw, rawRecipe.ev, manualEdits);
+    if (!cancel.current) await downloadBlob(blob, '16bit_' + buildEditedFileName(originalFile.name, 'png'));
+  });
 
   const handleDownload = () => withBusy(t.export_running, async () => {
     if (!activeFile) return;
@@ -914,6 +928,7 @@ const EditorView: React.FC<EditorViewProps> = (props) => {
 
   return (
     <div style={{'--panel':panel+'px','--thumb':thumb+'px'} as React.CSSProperties} className={'workbench flex h-full flex-1 flex-col overflow-hidden'+(clean?' clean':'')}>
+      {syncOpen && <StyleDialog files={files} active={activeFile} onApply={commitEdits} onClose={() => setSyncOpen(false)} />}
       {/* Horní lišta */}
       <header className="relative z-20 flex h-12 flex-shrink-0 items-center gap-3 border-b border-hairline bg-ink-950/80 px-3 backdrop-blur-xl sm:px-5">
         <button onClick={props.onToggleSidebar} className="fm-icon-btn lg:hidden" aria-label="Menu">
@@ -1027,6 +1042,7 @@ const EditorView: React.FC<EditorViewProps> = (props) => {
           {mode === 'adjust' && (
             <AdjustPanel
               key={previewSourceKey}
+              file={activeFile.file}
               edits={manualEdits}
               previewUrl={editedPreviewUrl}
               onChange={setEdit}
@@ -1035,6 +1051,7 @@ const EditorView: React.FC<EditorViewProps> = (props) => {
               onAuto={runAuto}
               isAutoRunning={autoRunning}
               fileCount={files.length}
+              onSync={() => { finishEdit(); setSyncOpen(true); }}
               onApplyToAll={applyEditsToAll}
               onMatch={files.length>1?match:undefined}
               busy={!!busyLabel}
@@ -1099,6 +1116,12 @@ const EditorView: React.FC<EditorViewProps> = (props) => {
             />
             </fieldset>
           )}
+          {mode === 'export' && <CaptionPanel key={activeFile.id} busy={!!busyLabel}
+            write={(caption, includeLook) => withBusy('XMP', async () => {
+              const name = (activeFile.originalFile ?? activeFile.file).name.replace(/\.[^.]+$/, '') + '.xmp';
+              const xml = toXmp(caption, includeLook ? manualEdits : undefined);
+              await downloadBlob(new Blob([xml], { type:'application/rdf+xml' }), name);
+            })}/>}
           {mode==='export' && <DeliveryPanel profiles={profiles} change={setProfiles} contact={contact}
             toggle={()=>setContact(!contact)} cs={cs} busy={!!busyLabel}/>}
           {mode === 'export' && (
@@ -1117,6 +1140,8 @@ const EditorView: React.FC<EditorViewProps> = (props) => {
               fileCount={files.length}
               canUseNativeSave={canUseNativeSave}
               onDownload={handleDownload}
+              onRawPng={activeFile.rawRecipe && activeFile.originalFile ? handleRawPng : undefined}
+              rawBlocked={!!activeFile.retouchStack || !!manualEdits.watermark?.enabled || !!manualEdits.noiseReduction}
               onSaveAs={handleSaveAs}
               onExportAll={handleExportAll}
               busy={!!busyLabel}

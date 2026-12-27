@@ -6,7 +6,10 @@ export const presets:Delivery[]=[
   {name:'Instagram',size:1350,ratio:.8,quality:92,sharp:16,mark:true},
   {name:'Facebook',size:2048,quality:90,sharp:10,mark:true},
   {name:'Sponsor',size:2400,quality:94,sharp:6,mark:true},
-  {name:'Print',size:0,quality:100,sharp:0,mark:false}
+  {name:'Print',size:0,quality:100,sharp:0,mark:false},
+  {name:'Club',size:2400,quality:90,sharp:0,mark:true},
+  {name:'Press',size:3600,quality:95,sharp:0,mark:false},
+  {name:'Archive',size:0,quality:100,sharp:0,mark:false}
 ];
 
 export function deliveryEdits(edits:ManualEdits, profile:Delivery):ManualEdits {

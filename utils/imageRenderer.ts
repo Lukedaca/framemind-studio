@@ -1,6 +1,8 @@
 import type { ManualEdits } from '../types';
 import { grade } from './darkroom';
 import { applyTone } from './toneCurve';
+import { denoise } from './denoise';
+import { applyMasks } from './localMasks';
 
 export interface RenderOptions {
   scale: number;
@@ -42,6 +44,35 @@ export function getRenderGeometry(width: number, height: number, edits: ManualEd
   return { srcX, srcY, srcW, srcH, finalWidth: Math.max(1, Math.floor(srcW * scale)), finalHeight: Math.max(1, Math.floor(srcH * scale)) };
 }
 
+export function sharpen(pixels: Uint8ClampedArray | Float32Array, finalWidth: number, finalHeight: number, edits: ManualEdits) {
+  const sourceData = pixels.slice();
+
+  const sharpAmount = edits.sharpness / 100;
+  const clarityAmount = edits.clarity / 80;
+  const threshold = 10;
+
+  for (let y = 1; y < finalHeight - 1; y++) {
+      for (let x = 1; x < finalWidth - 1; x++) {
+          const idx = (y * finalWidth + x) * 4;
+          for (let c = 0; c < 3; c++) {
+              const val = sourceData[idx + c];
+              const up = sourceData[((y - 1) * finalWidth + x) * 4 + c];
+              const down = sourceData[((y + 1) * finalWidth + x) * 4 + c];
+              const left = sourceData[(y * finalWidth + (x - 1)) * 4 + c];
+              const right = sourceData[(y * finalWidth + (x + 1)) * 4 + c];
+              const laplacian = (4 * val) - (up + down + left + right);
+
+              if (Math.abs(laplacian) > threshold) {
+                  let newVal = val;
+                  newVal += (laplacian * sharpAmount);
+                  newVal += (laplacian * clarityAmount * 0.6);
+                  pixels[idx + c] = Math.max(0, Math.min(255, newVal));
+              }
+          }
+      }
+  }
+}
+
 type EditCanvas = HTMLCanvasElement | OffscreenCanvas;
 type EditContext = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 
@@ -66,7 +97,7 @@ export function renderEdits<C extends EditCanvas>(
   ctx.drawImage(source.image, srcX, srcY, srcW, srcH, 0, 0, finalWidth, finalHeight);
 
   // --- 3. Pixel Manipulation ---
-  const hasPixelEdits = edits.darkroom !== undefined || options.zebra ||
+  const hasPixelEdits = edits.darkroom !== undefined || !!edits.masks?.length || options.zebra ||
       edits.brightness !== 0 || edits.contrast !== 0 ||
       edits.saturation !== 0 || edits.vibrance !== 0 ||
       edits.shadows !== 0 || edits.highlights !== 0 ||
@@ -76,8 +107,11 @@ export function renderEdits<C extends EditCanvas>(
       const imageData = ctx.getImageData(0, 0, finalWidth, finalHeight);
       const data = imageData.data;
 
+      denoise(data, finalWidth, finalHeight, edits.darkroom?.lumaNoise, edits.darkroom?.chromaNoise);
       applyTone(data, edits);
-      if (edits.darkroom || options.zebra) grade(data,finalWidth,finalHeight,edits.darkroom ?? {},options.zebra);
+      if (edits.darkroom) grade(data, finalWidth, finalHeight, edits.darkroom);
+      applyMasks(data, finalWidth, finalHeight, edits.masks);
+      if (options.zebra) grade(data, finalWidth, finalHeight, {}, true);
       ctx.putImageData(imageData, 0, 0);
 
       if (edits.noiseReduction > 0 || edits.sharpness > 0 || edits.clarity > 0) {
@@ -97,32 +131,7 @@ export function renderEdits<C extends EditCanvas>(
            if (edits.sharpness > 0 || edits.clarity > 0) {
                 const sharpData = ctx.getImageData(0, 0, finalWidth, finalHeight);
                 const pixels = sharpData.data;
-                const sourceData = new Uint8ClampedArray(pixels);
-
-                const sharpAmount = edits.sharpness / 100;
-                const clarityAmount = edits.clarity / 80;
-                const threshold = 10;
-
-                for (let y = 1; y < finalHeight - 1; y++) {
-                    for (let x = 1; x < finalWidth - 1; x++) {
-                        const idx = (y * finalWidth + x) * 4;
-                        for (let c = 0; c < 3; c++) {
-                            const val = sourceData[idx + c];
-                            const up = sourceData[((y - 1) * finalWidth + x) * 4 + c];
-                            const down = sourceData[((y + 1) * finalWidth + x) * 4 + c];
-                            const left = sourceData[(y * finalWidth + (x - 1)) * 4 + c];
-                            const right = sourceData[(y * finalWidth + (x + 1)) * 4 + c];
-                            const laplacian = (4 * val) - (up + down + left + right);
-
-                            if (Math.abs(laplacian) > threshold) {
-                                let newVal = val;
-                                newVal += (laplacian * sharpAmount);
-                                newVal += (laplacian * clarityAmount * 0.6);
-                                pixels[idx + c] = Math.max(0, Math.min(255, newVal));
-                            }
-                        }
-                    }
-                }
+                sharpen(pixels, finalWidth, finalHeight, edits);
                 ctx.putImageData(sharpData, 0, 0);
            }
       }

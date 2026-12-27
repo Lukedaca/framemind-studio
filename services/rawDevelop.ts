@@ -16,7 +16,7 @@ async function previewShares(preview?:Blob) {
 }
 
 /** `preview` is the JPEG stored in the RAW: the development starts at its brightness and contrast. */
-export async function developRaw(file:File, recipe:RawRecipe, preview?:Blob):Promise<File> {
+export async function decodeRaw(file:File, recipe:RawRecipe, preview?:Blob) {
   const {default:LibRaw} = await import('libraw-wasm');
   const raw = new LibRaw();
   const timeout = setTimeout(()=>raw.dispose(), 90000);
@@ -34,6 +34,13 @@ export async function developRaw(file:File, recipe:RawRecipe, preview?:Blob):Pro
     const tone=shown ? fitTone(lightShares(data,3,v=>v/65535),shown,white)
       // Without recovery the decoder scales light to the least amplified channel, usually 1.7x brighter.
       : {...DEFAULT_TONE,mid:DEFAULT_TONE.mid*(recipe.recover?1:1.7)};
+    return { width:rgb.width, height:rgb.height, data, tone, white };
+  } finally { clearTimeout(timeout); raw.dispose(); }
+}
+
+export async function developRaw(file:File, recipe:RawRecipe, preview?:Blob):Promise<File> {
+    const rgb = await decodeRaw(file,recipe,preview);
+    const { data, tone, white } = rgb;
     const table=toneTable(tone,recipe.ev,white);
     const canvas=new OffscreenCanvas(rgb.width,rgb.height);
     const ctx=canvas.getContext('2d');
@@ -51,5 +58,4 @@ export async function developRaw(file:File, recipe:RawRecipe, preview?:Blob):Pro
     }
     const blob=await canvas.convertToBlob({type:'image/png'});
     return new File([blob],file.name.replace(/\.[^.]+$/,'.png'),{type:'image/png'});
-  } finally { clearTimeout(timeout); raw.dispose(); }
 }

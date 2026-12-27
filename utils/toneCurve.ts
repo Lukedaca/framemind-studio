@@ -35,7 +35,13 @@ const read = (table: Float32Array, value: number) => {
   return table[k] + (table[k + 1] - table[k]) * (at - k);
 };
 
-export function applyTone(data: Uint8ClampedArray, edits: ManualEdits): void {
+function interpolate(table: Float32Array, value: number) {
+  const v = Math.max(0, Math.min(255, value));
+  const i = Math.min(254, Math.floor(v));
+  return table[i] + (table[i+1] - table[i]) * (v-i);
+}
+
+export function applyTone(data: Uint8ClampedArray | Float32Array, edits: ManualEdits): void {
   const bright = edits.brightness !== 0 ? brightnessTable(edits.brightness) : null;
   const curve = edits.contrast !== 0 ? contrastTable(edits.contrast) : null;
   const saturationScale = 1 + edits.saturation / 100, vibranceScale = 1 + edits.vibrance / 100;
@@ -43,7 +49,11 @@ export function applyTone(data: Uint8ClampedArray, edits: ManualEdits): void {
 
   for (let i = 0; i < data.length; i += 4) {
     let r = data[i], g = data[i + 1], b = data[i + 2];
-    if (bright) { r = bright[r]; g = bright[g]; b = bright[b]; }
+    if (bright) {
+      if (data instanceof Float32Array) {
+        r = interpolate(bright, r); g = interpolate(bright, g); b = interpolate(bright, b);
+      } else { r = bright[r]; g = bright[g]; b = bright[b]; }
+    }
     let lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
 
     if (curve && lum > 0) {

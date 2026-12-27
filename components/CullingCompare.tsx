@@ -4,6 +4,7 @@ import { useTranslation } from '../contexts/LanguageContext';
 import { cullingInput } from '../services/cullingSession';
 import { CULLING_INTENTS, getEffectiveDecision } from '../utils/cullingEngine';
 import { MAX_FOCUS_REGIONS } from '../utils/cullingRegions';
+import { locateSubject, trackingFrame } from '../utils/trackSubject';
 import { inspectionPoint } from '../utils/cullingInspection';
 
 interface Props {
@@ -44,7 +45,9 @@ function smartFocusPoint(result: CullingResult | undefined): Point {
 }
 
 export default function CullingCompare({ files, results, onDecision, onSwap, onClose, onFocusRegions, onIntentChange, busy = false, initialZoom = 'fit' }: Props) {
-  const { t } = useTranslation();
+  const { t, language } = useTranslation();
+  const cs = language === 'cs';
+  const [suggestions, setSuggestions] = useState<Map<string, CullingFocusRegion>>();
   const tr = (key: string) => (t as unknown as Record<string, string>)[key] ?? key;
   const [sources] = useState(() => files.slice(0, 4));
   const [urls, setUrls] = useState<Record<string, string>>({});
@@ -63,6 +66,21 @@ export default function CullingCompare({ files, results, onDecision, onSwap, onC
   const [dpr, setDpr] = useState(() => window.devicePixelRatio || 1);
   const areas = useRef(new Map<string, HTMLDivElement>());
   const centers = useRef(new Map<string, Point>());
+  const track = () => {
+    const reference = areas.current.get(activeId)?.querySelector('img');
+    const region = regionsFor(activeId)[0];
+    const found = new Map<string, CullingFocusRegion>();
+    if (reference?.naturalWidth && region) {
+      const frame = trackingFrame(reference);
+      for (const { id } of sources) {
+        const image = areas.current.get(id)?.querySelector('img');
+        if (!image?.naturalWidth || id === activeId || regionsFor(id).length) continue;
+        const match = locateSubject(frame, trackingFrame(image), region);
+        if (match) found.set(id, match);
+      }
+    }
+    setSuggestions(found);
+  };
   const drag = useRef<{ id: string; x: number; y: number; left: number; top: number } | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
@@ -168,13 +186,21 @@ export default function CullingCompare({ files, results, onDecision, onSwap, onC
         {onFocusRegions && regionsFor(activeId).length > 0 && <>
           <button disabled={busy} onClick={() => onFocusRegions([activeId], [])} className="px-3 py-2 border border-border-subtle rounded-lg">{tr('cull_focus_clear')}</button>
           {sources.length > 1 && <button disabled={busy} onClick={() => onFocusRegions(sources.map(f => f.id), regionsFor(activeId))} className="px-3 py-2 border border-border-subtle rounded-lg">{tr('cull_focus_copy')}</button>}
+          {sources.length > 1 && regionsFor(activeId).length === 1 &&
+            <button disabled={busy || sources.some(f => !sizes[f.id])} onClick={track} className="px-3 py-2 border border-border-subtle rounded-lg">
+              {cs ? 'Najít motiv v sérii' : 'Find subject in series'}
+            </button>}
         </>}
+        {suggestions && <button className="text-amber-300" onClick={() => setSuggestions(undefined)}>
+          {suggestions.size ? (cs ? 'Skrýt návrhy' : 'Hide suggestions') : (cs ? 'Bez jisté shody' : 'No confident match')} ×
+        </button>}
       </div>
     </header>
     <div className={`flex-1 min-h-0 grid gap-2 p-2 ${sources.length > 1 ? 'grid-cols-1 md:grid-cols-2 auto-rows-fr overflow-auto' : 'grid-cols-1'}`}>
       {sources.map(file => {
         const size = sizes[file.id], selected = activeId === file.id, error = errors.includes(file.id);
         const focusRegions = regionsFor(file.id);
+        const suggestion = !focusRegions.length && suggestions?.get(file.id);
         const decision = getEffectiveDecision(results.get(file.id));
         const pixels = size && zoom !== 'fit' ? { width: size.width * zoom / dpr, height: size.height * zoom / dpr } : undefined;
         return <section key={file.id} data-testid="culling-compare-panel" data-file-id={file.id}
@@ -224,6 +250,11 @@ export default function CullingCompare({ files, results, onDecision, onSwap, onC
                   if (zoom !== 'fit') centers.current.set(file.id, smartFocusPoint(results.get(file.id)));
                   setSizes(previous => ({ ...previous, [file.id]: { width: image.naturalWidth, height: image.naturalHeight } }));
                 }} onError={() => setErrors(previous => [...previous, file.id])} />
+              {suggestion && size && <svg viewBox={`0 0 ${size.width} ${size.height}`} className="pointer-events-none absolute"
+                style={{ width: pixels?.width ?? '100%', height: pixels?.height ?? '100%', left: '50%', top: '50%', transform: 'translate(-50%, -50%)' }} aria-hidden>
+                <rect x={suggestion.x*size.width} y={suggestion.y*size.height} width={suggestion.width*size.width} height={suggestion.height*size.height}
+                  stroke="#ffc14a" strokeWidth="2" strokeDasharray="5 3" fill="#ffc14a25" vectorEffect="non-scaling-stroke" />
+              </svg>}
               {focusRegions.length > 0 && size && <svg viewBox={`0 0 ${size.width} ${size.height}`} preserveAspectRatio="xMidYMid meet" className="pointer-events-none absolute" style={{ width: pixels?.width ?? '100%', height: pixels?.height ?? '100%', left: '50%', top: '50%', transform: 'translate(-50%, -50%)' }} aria-hidden>
                 {focusRegions.map((focus, i) => <rect key={i} x={focus.x * size.width} y={focus.y * size.height} width={focus.width * size.width} height={focus.height * size.height} fill="#35df9515" stroke="#35df95" strokeWidth="2" vectorEffect="non-scaling-stroke" />)}
               </svg>}
@@ -238,6 +269,10 @@ export default function CullingCompare({ files, results, onDecision, onSwap, onC
                 {CULLING_INTENTS.map(value => <option key={value} value={value}>{tr('cull_intent_' + value)}</option>)}
               </select>
             </label>}
+            {suggestion && onFocusRegions && <button disabled={busy} className="text-xs text-amber-300 border rounded px-2 py-1" onClick={() => {
+              onFocusRegions([file.id], [suggestion]);
+              const rest = new Map(suggestions); rest.delete(file.id); setSuggestions(rest.size ? rest : undefined);
+            }}>{cs ? 'Změřit navrženou oblast' : 'Measure suggested area'}</button>}
             {onFocusRegions && focusRegions.map((_, i) => <button key={i} disabled={busy}
               onClick={() => onFocusRegions([file.id], focusRegions.filter((_, index) => index !== i))}
               aria-label={tr('cull_focus_remove') + ' ' + (i + 1)} className="text-xs border border-fm-green/40 text-fm-green rounded px-2 py-1">

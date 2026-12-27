@@ -28,7 +28,9 @@ export function motion(a?: number[], b?: number[]) {
   return { change, dx, dy };
 }
 
-export function moments(files: UploadedFile[], results: Map<string, CullingResult>, taste = new Map<string, number>()): Moment[] {
+export type MotionPreference = 'genre' | 'off' | 'action' | 'still';
+
+export function moments(files: UploadedFile[], results: Map<string, CullingResult>, taste = new Map<string, number>(), preference: MotionPreference = 'genre'): Moment[] {
   const result = (f: UploadedFile) => results.get(f.id);
   const time = (f: UploadedFile) => result(f)?.exif?.captureTimeMs;
   const ordered = [...files].sort((a,b) => (time(a) ?? Infinity) - (time(b) ?? Infinity));
@@ -53,7 +55,9 @@ export function moments(files: UploadedFile[], results: Map<string, CullingResul
       const r = result(file), p = flows.get(file.id), n = flows.get(frames[i+1]?.id);
       const turn = p && n && p.dx*n.dx + p.dy*n.dy < 0;
       const action = Math.min(1, Math.min(p?.change ?? 0, n?.change ?? 0)*5 + (turn ? .35 : 0));
-      const score = (r?.finalScore ?? 0) + (r?.genre === 'sport' || r?.intent === 'motion' ? action*8 : 0)
+      const normal = r?.genre === 'sport' || r?.intent === 'motion' ? 8 : 0;
+      const weight = { genre: normal, off: 0, action: 8, still: -8 }[preference];
+      const score = (r?.finalScore ?? 0) + action * weight
         + 12*Math.tanh(taste.get(file.id) ?? 0);
       return { file, action, score };
     }).sort((a,b) => b.score - a.score);

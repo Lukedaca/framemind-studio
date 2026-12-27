@@ -20,6 +20,8 @@ interface ExportPanelProps {
   fileCount: number;
   canUseNativeSave: boolean;
   onDownload: () => void;
+  onRawPng?: () => void;
+  rawBlocked?: boolean;
   onSaveAs: () => void;
   onExportAll: () => void;
   busy: boolean;
@@ -30,7 +32,8 @@ const DEFAULT_WATERMARK: WatermarkSettings = {
 };
 
 const ExportPanel: React.FC<ExportPanelProps> = (props) => {
-  const { t } = useTranslation();
+  const { t, language } = useTranslation();
+  const cs = language === 'cs';
   const { options, onOptionsChange } = props;
   const wm = props.watermark ?? DEFAULT_WATERMARK;
   const [showWm, setShowWm] = useState(wm.enabled);
@@ -42,6 +45,15 @@ const ExportPanel: React.FC<ExportPanelProps> = (props) => {
         <h2 className="font-display text-[20px] leading-tight text-ink-50">{t.export_title}</h2>
         <p className="mt-2 text-[13px] leading-relaxed text-ink-300">{t.export_lead}</p>
       </div>
+
+      {props.onRawPng && <PanelSection title="RAW · sRGB">
+        <button className="fm-btn-ghost w-full" disabled={props.busy || props.rawBlocked} onClick={props.onRawPng}>
+          {cs ? 'Uložit z RAW' : 'Save from RAW'} · PNG 16 bit
+        </button>
+        <p className="text-xs text-ink-300">{props.rawBlocked
+          ? (cs ? 'Pro 16 bitů vypni vodoznak, retuš a redukci šumu rozostřením.' : 'For 16-bit output disable watermark, retouching and noise reduction by blur.')
+          : (cs ? 'Aktuální snímek v plné velikosti po ořezu. Studio znovu vyvolá originál s uloženými úpravami.' : 'Current image at full cropped size. Studio redevelops the original with your edits.')}</p>
+      </PanelSection>}
 
       <PanelSection title={t.export_format}>
         <Segmented

@@ -4,7 +4,8 @@ import { CRITERIA, type Criterion } from '../utils/cullingCriteria';
 import { explain, rank, standardize } from '../utils/cullingProfile';
 import { archiveShoots, pairArchive } from '../utils/archive';
 import { shootEvidence } from '../utils/cullingSafeguard';
-import { moments, shortlist } from '../utils/moments';
+import { moments, shortlist, type MotionPreference } from '../utils/moments';
+import { useTranslation } from '../contexts/LanguageContext';
 import { addEvidence, archivePrint, forgetProfile, learnShoot, loadProfile, type StoredProfile } from '../services/cullingProfileStore';
 import { CullingSession } from '../services/cullingSession';
 import { isRawFile, processRawFile } from '../utils/rawProcessor';
@@ -39,6 +40,9 @@ const CullingEyePanel: React.FC<Props> = ({ files, cullingMap, genre, disabled, 
   const candidates = measured.filter(f => getEffectiveDecision(cullingMap.get(f.id)) !== 'reject');
   const defaultCount = Math.max(1, Math.round(candidates.length * (profile.keepRate[genre] ?? 0.15)));
   const [count, setCount] = useState<number | null>(null);
+  const cs = useTranslation().language === 'cs';
+  const [byGenre, setByGenre] = useState<Partial<Record<CullingGenre, MotionPreference>>>({});
+  const preference = byGenre[genre] ?? 'genre';
   const kept = files.filter(f=>cullingMap.get(f.id)?.manualDecision==='keep');
   const matched = kept.filter(f=>cullingMap.get(f.id)?.eyePick).length;
   const decided = useMemo(() => files.filter(f => {
@@ -48,7 +52,7 @@ const CullingEyePanel: React.FC<Props> = ({ files, cullingMap, genre, disabled, 
   const autoSelect = () => {
     const rows = candidates.map(f => criteriaOf(cullingMap.get(f.id))!);
     const scores = rank(rows, learned), z = standardize(rows);
-    const groups = moments(candidates, cullingMap, new Map(candidates.map((f,i) => [f.id, scores[i]])));
+    const groups = moments(candidates, cullingMap, new Map(candidates.map((f,i) => [f.id, scores[i]])), preference);
     const chosen = shortlist(groups, count ?? defaultCount);
     const indexes = new Map(candidates.map((f,i) => [f.id, i]));
     onSelection(new Map(chosen.map(f => indexes.get(f.id)!).map(i => [candidates[i].id, {
@@ -122,6 +126,15 @@ const CullingEyePanel: React.FC<Props> = ({ files, cullingMap, genre, disabled, 
       {CRITERIA.map((c, k) => ({ c, w: learned.weights[k] })).sort((a, b) => Math.abs(b.w) - Math.abs(a.w)).slice(0, 4)
         .map(({ c, w }) => <li key={c}>{w > 0 ? '+' : '−'} {tr('cull_crit_' + c)}</li>)}
     </ul>}
+    <label className="block text-xs">{cs ? 'Pohyb při doporučení záběrů' : 'Motion in suggested picks'}
+      <select className="block mt-1 p-2 w-full bg-elevated rounded" value={preference} disabled={disabled || !!busy}
+        onChange={e => setByGenre({ ...byGenre, [genre]: e.target.value as MotionPreference })}>
+        <option value="genre">{cs ? 'Podle žánru a záměru' : 'Follow genre and intent'}</option>
+        <option value="off">{cs ? 'Bez vlivu pohybu' : 'Ignore motion'}</option>
+        <option value="action">{cs ? 'Upřednostnit akci' : 'Favour action'}</option>
+        <option value="still">{cs ? 'Upřednostnit klid' : 'Favour stillness'}</option>
+      </select>
+    </label>
     <div className="flex items-center gap-2">
       <input type="number" min={1} max={Math.max(1, candidates.length)} value={count ?? defaultCount} aria-label={tr('cull_eye_count')}
         onChange={e => setCount(Math.max(1, Number(e.target.value) || 1))}
