@@ -5,8 +5,14 @@ Engine `local-2.0` měří rozmazání hran v pixelech po celém záběru, obrys
 a vlastní technické metriky pro automatické označení ponechat, zkontrolovat nebo
 vyřadit. Stejný postup platí pro JPEG z libovolného fotoaparátu, telefon i vložený
 náhled RAW; značková metadata ostření se nečtou. Ruční rozhodnutí fotografa mají přednost.
-Návod odpovídá [vydání 0.2.4](releases/0.2.4.md). V editoru můžete podporovaný RAW
+Návod odpovídá [vydání 0.3.0](releases/0.3.0.md). V editoru můžete podporovaný RAW
 vyvolat samostatně přes LibRaw. Výběr nadále pracuje s vloženým JPEG.
+
+## Jak zohlednit vlastní záměr
+
+V panelu automatického výběru nastavte pro aktuální žánr vliv pohybu. Můžete nechat rozhodnout žánr a záměr, pohyb vynechat nebo upřednostnit akci či klid. Spusťte doporučení znovu. Volba platí po dobu otevření panelu a nemění ruční verdikty. Pohyb fotoaparátu může skóre ovlivnit.
+
+V porovnání označte jeden motiv. **Najít motiv v sérii** hledá podobný výřez na dalších snímcích bez ručních rámečků. Potvrďte jen správné žluté návrhy přes **Změřit navrženou oblast**. Hledání počítá s posunem, změna měřítka nebo opakující se vzor může shodu znemožnit. Automatické porovnání ostrosti má dál přísnější podmínky včetně shody polohy.
 
 ## Prověřit návrhy
 
@@ -483,9 +489,7 @@ Uložený běh nové automatiky na 251 RAW náhledech našel použitelné automa
 oblasti u 246 snímků, bez nedostupného modelu: 196 ponechat, 40 kontrola,
 15 vyřadit. Originální soubory měly stejné kontrolní součty. Jde o jednu
 neoznačkovanou sadu, nikoli obecnou přesnost nebo shodu s výběrem fotografa.
-Aktuální stav distribuce a rozsah ověření:
-[vydání 0.2.4](releases/0.2.4.md). Rozhraní najdete zde
-[aktuální snímky](../demo-screenshots/README.md).
+[Aktuální vydání 0.3.0 a rozsah ověření](releases/0.3.0.md) · [Snímky rozhraní](../demo-screenshots/README.md)
 
 ## Historické ověření enginu local-1.5
 
