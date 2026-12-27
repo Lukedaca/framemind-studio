@@ -21,13 +21,13 @@ const cancelled = () => new DOMException('Save cancelled', 'AbortError');
 export const saveDesktopBlob = async (
   blob: Blob,
   fileName: string,
-  format: 'jpeg' | 'png',
+  format: 'jpeg' | 'png' | 'xmp',
 ): Promise<void> => {
   assertFileName(fileName);
   const { save } = await import('@tauri-apps/plugin-dialog');
   const filePath = await save({
     defaultPath: fileName,
-    filters: [{ name: format.toUpperCase(), extensions: [format === 'jpeg' ? 'jpg' : 'png'] }],
+    filters: [{ name: format.toUpperCase(), extensions: [format === 'jpeg' ? 'jpg' : format] }],
   });
   if (!filePath) throw cancelled();
   const { writeFile } = await import('@tauri-apps/plugin-fs');

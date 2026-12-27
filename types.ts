@@ -372,6 +372,7 @@ export interface WatermarkSettings {
 }
 
 export interface ManualEdits {
+  masks?: import('./utils/localMasks').LocalMask[];
   darkroom?: import('./utils/darkroom').Darkroom;
   brightness: number;
   contrast: number;

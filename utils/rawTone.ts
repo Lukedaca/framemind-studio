@@ -62,10 +62,14 @@ export function fitTone(raw: number[], preview: number[], white?: number): RawTo
   return best;
 }
 
-/** 16-bit linear value -> 8-bit display value, with exposure in EV on top of the fitted curve. */
-export function toneTable(tone: RawTone, ev: number, white?: number): Uint8Array {
-  const table = new Uint8Array(65536), exposure = 2 ** ev;
+/** Keep the same curve in the preview and in the full precision output. */
+export function displayTable(tone: RawTone, ev: number, white?: number) {
+  const table = new Float64Array(65536), exposure = 2 ** ev;
   const gain = white === undefined ? tone.gain : Math.min(tone.gain, 1 / curve(white * exposure, tone));
-  for (let v = 0; v < 65536; v++) table[v] = Math.round(255 * toDisplay(Math.min(1, gain * curve(v / 65535 * exposure, tone))));
+  for (let v = 0; v < 65536; v++) table[v] = 255 * toDisplay(Math.min(1, gain * curve(v / 65535 * exposure, tone)));
   return table;
+}
+
+export function toneTable(tone: RawTone, ev: number, white?: number): Uint8Array {
+  return Uint8Array.from(displayTable(tone, ev, white), Math.round);
 }

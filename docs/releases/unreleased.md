@@ -4,7 +4,24 @@ Current Windows preview · [FrameMind Studio 0.2.8](0.2.8.md)
 
 ## Po verzi 0.2.8 (nevydáno)
 
-Zatím žádné změny.
+### Výběr podle vlastního záměru
+
+- U doporučení si pro každý žánr v otevřeném panelu zvolíš vliv pohybu. Výchozí volba respektuje žánr a záměr. Můžeš také pohyb vynechat, zvýhodnit akci nebo klid. Po změně znovu spusť doporučení. Ruční K/R/X mají dál přednost.
+- V porovnání označ jeden motiv a zvol **Najít motiv v sérii**. Studio hledá podobnou oblast na ostatních snímcích bez ručních rámečků. Žlutý návrh zkontroluj a potvrď přes **Změřit navrženou oblast**. Funguje nejlépe při posunu bez změny měřítka. Opakované vzory, změna úhlu a malý detail mohou shodu znemožnit. Studio nepoznává totožnost lidí.
+
+### Úpravy
+
+- **Moje styly a přenos úprav** dovolí vybrat posuvníky a cílové fotky včetně ručních K. Nulová hodnota přepíše starou, nezaškrtnutá zůstane. HSL se přenáší jako celek. Styl můžeš uložit pod vlastním názvem v místním profilu aplikace. Ořez, masky, lokální světlo, vodoznak a retuš zůstanou individuální. Ctrl+Z vrací celou dávku.
+- **Lokální masky** dovolí štětcem, kruhem nebo lineárním přechodem změnit expozici, sytost, teplotu a ostrost. Polohy jsou relativní k výstupnímu ořezu. Po změně poměru stran zkontroluj umístění i u dalších variant exportu.
+- **Detail** odděluje jasový a barevný šum. Oba nové posuvníky začínají na nule. Starší redukce šumu rozostřením zůstává.
+
+### Export
+
+- Po vyvolání RAW lze aktuální snímek vyvolat z originálu znovu do 16bitového PNG sRGB. Výpočet používá plnou velikost po ořezu a uložený postup vyvolání. Volba je nedostupná při retuši, zapnutém vodoznaku nebo starší redukci šumu rozostřením. Běžný náhled a standardní dávka dál pracují v 8 bitech.
+- **IPTC · XMP** uloží vedlejší soubor s vyplněnými údaji a volitelným hodnocením. Volitelné globální úpravy používají vlastní pole fm:Look. Import XMP a interpretace těchto posuvníků jinými editory nejsou součástí této verze. [Pole IPTC](https://www.iptc.org/std/photometadata/specification/IPTC-PhotoMetadata) a [hodnocení XMP](https://developer.adobe.com/xmp/docs/xmp-namespaces/xmp/).
+- Dávkové varianty JPEG zahrnují Club, Press a Archive. Všechny lze nastavit. Archive je plná velikost upraveného JPEG. Originály si uchovej zvlášť.
+
+Kontrola nových funkcí v Chromiu přes `node scripts/personal-edits-smoke.mjs [soubor.CR2]`.
 
 Kontroly: `node scripts/culling-safeguard-smoke.mjs`, `node scripts/editor-pixel-audit.mjs`,
 `node scripts/insert-object-smoke.mjs` a `node scripts/raw-redevelop-smoke.mjs [soubor.CR2]`.

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import type { ManualEdits } from '../../types';
-import type { Darkroom } from '../../utils/darkroom';
+import MaskEditor from './MaskEditor';
 import type { RawRecipe } from '../../services/rawDevelop';
 import { useTranslation } from '../../contexts/LanguageContext';
 import Histogram from '../Histogram';
@@ -8,65 +8,7 @@ import { Fold, Range, Segmented } from './ui';
 
 // Jeden panel pro všechny úpravy: nahoře to, co se používá na každé fotce,
 // níž složené pokročilé nástroje. Hledání prochází i složené oddíly.
-
-type BasicKey = 'brightness' | 'contrast' | 'saturation' | 'vibrance' | 'shadows' | 'highlights' | 'clarity' | 'sharpness' | 'noiseReduction';
-interface Control {
-  basic?: BasicKey;
-  tone?: keyof Darkroom;
-  cs: string;
-  en: string;
-  min?: number;
-  initial?: number;
-}
-interface Section { id: string; cs: string; en: string; open?: boolean; items: Control[] }
-
-const SECTIONS: Section[] = [
-  { id: 'light', cs: 'Světlo', en: 'Light', open: true, items: [
-    { basic: 'brightness', cs: 'Jas', en: 'Brightness' },
-    { basic: 'contrast', cs: 'Kontrast', en: 'Contrast' },
-    { basic: 'highlights', cs: 'Světlé tóny', en: 'Highlights' },
-    { basic: 'shadows', cs: 'Stíny', en: 'Shadows' },
-    { tone: 'white', cs: 'Bílá', en: 'Whites' },
-    { tone: 'black', cs: 'Černá', en: 'Blacks' },
-  ] },
-  { id: 'color', cs: 'Barva', en: 'Colour', open: true, items: [
-    { tone: 'temperature', cs: 'Teplota', en: 'Temperature' },
-    { tone: 'tint', cs: 'Odstín', en: 'Tint' },
-    { basic: 'saturation', cs: 'Sytost', en: 'Saturation' },
-    { basic: 'vibrance', cs: 'Živost', en: 'Vibrance' },
-  ] },
-  { id: 'detail', cs: 'Detail', en: 'Detail', open: true, items: [
-    { basic: 'clarity', cs: 'Zřetelnost', en: 'Clarity', min: 0 },
-    { basic: 'sharpness', cs: 'Ostrost', en: 'Sharpness', min: 0 },
-    { basic: 'noiseReduction', cs: 'Redukce šumu', en: 'Noise reduction', min: 0 },
-    { tone: 'haze', cs: 'Odstranění oparu', en: 'Dehaze' },
-  ] },
-  { id: 'curves', cs: 'Křivky RGB', en: 'RGB curves', items: [
-    { tone: 'low', cs: 'Stíny', en: 'Shadows' },
-    { tone: 'mid', cs: 'Středy', en: 'Midtones' },
-    { tone: 'high', cs: 'Světla', en: 'Highlights' },
-    { tone: 'red', cs: 'Červená', en: 'Red' },
-    { tone: 'green', cs: 'Zelená', en: 'Green' },
-    { tone: 'blue', cs: 'Modrá', en: 'Blue' },
-  ] },
-  { id: 'hsl', cs: 'Jednotlivé barvy (HSL)', en: 'Single colours (HSL)', items: [
-    { tone: 'hue', cs: 'Odstín', en: 'Hue' },
-    { tone: 'sat', cs: 'Sytost', en: 'Saturation' },
-    { tone: 'light', cs: 'Světlost', en: 'Lightness' },
-  ] },
-  { id: 'grading', cs: 'Tónování', en: 'Colour grading', items: [
-    { tone: 'shade', cs: 'Stíny', en: 'Shadows' },
-    { tone: 'tone', cs: 'Středy', en: 'Midtones' },
-    { tone: 'shine', cs: 'Světla', en: 'Highlights' },
-  ] },
-  { id: 'local', cs: 'Lokální světlo', en: 'Local light', items: [
-    { tone: 'radial', cs: 'Radiální filtr', en: 'Radial filter' },
-    { tone: 'gradient', cs: 'Přechod shora', en: 'Top gradient' },
-    { tone: 'x', cs: 'Střed vodorovně', en: 'Centre across', min: 1, initial: 50 },
-    { tone: 'y', cs: 'Střed svisle', en: 'Centre down', min: 1, initial: 50 },
-    { tone: 'radius', cs: 'Poloměr', en: 'Radius', min: 1, initial: 40 },
-  ] },
-];
+import { SECTIONS, type Control } from '../../utils/editControls';
 
 const BANDS: [string, string, string][] = [
   ['#e5484d', 'Červená', 'Red'], ['#e8c63c', 'Žlutá', 'Yellow'], ['#46b45e', 'Zelená', 'Green'],
@@ -86,10 +28,12 @@ const plain = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toL
 
 interface AdjustPanelProps {
   edits: ManualEdits;
+  file: File;
   previewUrl: string | null;
   onChange: <K extends keyof ManualEdits>(key: K, value: ManualEdits[K]) => void;
   onAuto: () => void;
   onReset: () => void;
+  onSync: () => void;
   onApplyToAll: () => void;
   /** Sjednotí tón celé sady podle této fotky; chybí u jediné fotky. */
   onMatch?: () => void;
@@ -109,6 +53,7 @@ const AdjustPanel: React.FC<AdjustPanelProps> = (props) => {
   const { t, language } = useTranslation();
   const cs = language === 'cs';
   const [query, setQuery] = useState('');
+  const [maskOpen, setMaskOpen] = useState(false);
   const [raw, setRaw] = useState<RawRecipe>(props.recipe ?? { ev: 0, cameraWB: true, recover: true });
   const tone = edits.darkroom ?? {};
   const needle = plain(query.trim());
@@ -141,6 +86,7 @@ const AdjustPanel: React.FC<AdjustPanelProps> = (props) => {
     })
     .filter((section) => section.shown.length > 0);
   const cropShown = !needle || plain(t.adjust_crop).includes(needle);
+  const masksShown = !needle || plain(cs ? 'Lokální masky štětec kruh přechod' : 'Local masks brush radial linear').includes(needle);
 
   return (
     <fieldset className="adjust min-w-0" disabled={props.busy}>
@@ -153,6 +99,9 @@ const AdjustPanel: React.FC<AdjustPanelProps> = (props) => {
           <button onClick={props.onZebra} aria-pressed={props.zebra} title={t.adjust_zebra_hint} className="fm-btn-ghost">Zebra</button>
           <button onClick={props.onReset} title={t.adjust_reset_hint} className="fm-btn-ghost">{t.manual_reset}</button>
         </div>
+        <button type="button" className="fm-btn-ghost w-full" disabled={props.isAutoRunning} onClick={props.onSync}>
+          {cs ? 'Moje styly a přenos úprav' : 'My styles and sync'}
+        </button>
         <input
           type="search"
           value={query}
@@ -163,6 +112,12 @@ const AdjustPanel: React.FC<AdjustPanelProps> = (props) => {
           className="fm-input"
         />
       </div>
+
+      {masksShown &&
+        <button className="fm-btn-ghost w-full" disabled={props.isAutoRunning} onClick={() => setMaskOpen(true)}>
+          {cs ? 'Lokální masky' : 'Local masks'} ({edits.masks?.length ?? 0})
+        </button>}
+      {maskOpen && <MaskEditor file={props.file} edits={edits} onClose={() => setMaskOpen(false)} onSave={masks => onChange('masks', masks)} />}
 
       {props.onDevelop && !needle && (
         <Fold id="raw" title={`RAW · ${props.recipe ? 'sRGB' : 'JPEG'}`}>
@@ -219,7 +174,7 @@ const AdjustPanel: React.FC<AdjustPanelProps> = (props) => {
         </Fold>
       )}
 
-      {needle && !visible.length && !cropShown && <p className="px-4 py-6 text-center text-[13px] text-ink-300">{t.adjust_search_empty}</p>}
+      {needle && !visible.length && !cropShown && !masksShown && <p className="px-4 py-6 text-center text-[13px] text-ink-300">{t.adjust_search_empty}</p>}
 
       {props.fileCount > 1 && !needle && (
         <Fold id="set" title={t.adjust_set} defaultOpen>
