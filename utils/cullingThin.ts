@@ -14,6 +14,7 @@ export interface ThinItem {
   name?: string;
   /** Combined quality, comparable within the shoot (standardized). */
   quality: number;
+  needsReview?: boolean;
   /** Detail density on the subject relative to the frame. */
   separation?: number;
   /** Blur of the main subject in output pixels, when it was measured. */
@@ -90,7 +91,9 @@ function sameMoment(a: ThinItem, b: ThinItem, p: Float32Array, q: Float32Array,
     peak = Math.max(peak, patch);
     total += patch;
   }
-  if (peak >= 4 && peak > total / 2) return false;
+  // A subject moving across the frame changes two places. Protect a
+  // single isolated change only if it outweighs the rest at least 2:1.
+  if (peak >= 4 && peak >= 2 * (total - peak)) return false;
   const similarity = dot / p.length;
   if (timed ? 1 - similarity <= budget : 1 - similarity < budget) return true;
   if (!limit.adaptive || budget <= 0) return false;
@@ -162,6 +165,7 @@ export function repeats(items: ThinItem[], limit: RepeatLimit): Map<number, numb
     const order = line.map((_, k) => k).sort((a, b) =>
       Number(!!item(b).locked) - Number(!!item(a).locked) ||
       item(b).quality - item(a).quality ||
+      Number(!!item(a).needsReview) - Number(!!item(b).needsReview) ||
       (item(b).separation ?? 1) - (item(a).separation ?? 1) || a - b);
     for (const first of order) while (open[first]) {
       let stays = first;

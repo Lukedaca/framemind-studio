@@ -74,6 +74,7 @@ function markRepeats(files: UploadedFile[], map: Map<string, CullingResult>, gen
   const removed = repeats(staying.map(({ id, name, result }, i) => ({
     time: result.exif?.captureTimeMs, name, luma: result.metrics.signature?.luma,
     quality: scores[i] + personal[i],
+    needsReview: result.decision === 'review',
     separation: rows[i]?.subjectArea ? rows[i]?.clarity : undefined,
     histogram: result.metrics.signature?.histogram, intent: result.intent,
     blur: result.intent === 'motion' ? undefined : subjectBlur(result.metrics, result.target ?? 'full'),

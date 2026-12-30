@@ -460,6 +460,10 @@ describe('repeats', () => {
     expect([...repeats(at([0, 1], undefined, [1, -1]), balanced)]).toEqual([[1, 0]]);
     expect([...repeats(at([0, 1], undefined, [-1, 1]), balanced)]).toEqual([[0, 1]]);
   });
+  it('breaks a score tie in favour of a clear keeper before considering separation', () => {
+    const pair = at([0, 0]).map((item, i) => ({ ...item, needsReview: i === 0, separation: 2 - i }));
+    expect([...repeats(pair, balanced)]).toEqual([[0, 1]]);
+  });
   it('keeps a different picture taken a second later and the same picture taken later', () => {
     expect(repeats(at([0, 1], [across, down]), balanced).size).toBe(0);
     expect(repeats(at([0, 300]), strict).size).toBe(0);
