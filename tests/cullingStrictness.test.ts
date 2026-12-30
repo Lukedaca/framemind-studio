@@ -430,6 +430,22 @@ describe('repeated moments', () => {
     const map = await run(shoot({ 3: { manualDecision: 'keep' }, 4: { manualDecision: 'review' }, 5: { manualDecision: 'keep' }, 6: { intent: 'stack' }, 7: { intent: 'stack' } }));
     for (const id of ['3', '4', '5', '6', '7']) expect(map.get(id)!.reasons).not.toContain('cull_reason_series_extra');
   });
+
+  it('does not use a protected frame or a different intent to replace a standard shot', async () => {
+    const map = await run(shoot({ 0: { intent: 'creative' }, 1: { intent: 'stack' }, 3: { intent: 'motion' } }));
+    for (const id of ['0', '1', '2', '3']) expect(map.get(id)?.repeatOf).toBeUndefined();
+    expect(out(map).filter(i => i < 6)).toHaveLength(1);
+  });
+
+  it('uses subject separation to break a technical tie and respects a manual keeper', async () => {
+    const values = (clarity: number): CullingMetrics => ({
+      ...frame(0).metrics, criteria: { version: 1, values: { clarity, subjectArea: 0.2 } },
+    });
+    const pair = { a: { ...frame(0), metrics: values(1) }, b: { ...frame(0), metrics: values(2) } };
+    expect((await run(pair)).get('a')?.repeatOf).toBe('b');
+    const manual = await run({ ...pair, a: { ...pair.a, manualDecision: 'keep' } });
+    expect(manual.get('b')?.repeatOf).toBe('a');
+  });
 });
 
 describe('repeats', () => {
@@ -447,6 +463,33 @@ describe('repeats', () => {
   it('keeps a different picture taken a second later and the same picture taken later', () => {
     expect(repeats(at([0, 1], [across, down]), balanced).size).toBe(0);
     expect(repeats(at([0, 300]), strict).size).toBe(0);
+  });
+  it('considers the quality gap together with timing and tone, never on its own', () => {
+    const histogram = Array(16).fill(1 / 16);
+    const pair = (gap: number, quality: number) => at([0, gap], [across, turned(0.62)], [0, quality])
+      .map(item => ({ ...item, histogram }));
+    expect([...repeats(pair(0, 2), balanced)]).toEqual([[0, 1]]);
+    expect(repeats(pair(0, 0), balanced).size).toBe(0);
+    expect(repeats(pair(5, 2), balanced).size).toBe(0);
+    expect(repeats(pair(0, 2), conservative).size).toBe(0);
+    const conflicting = pair(0, 2).map((item, i) => ({ ...item, separation: 2 - i }));
+    expect(repeats(conflicting, balanced).size).toBe(0);
+    expect(repeats(conflicting.map(item => ({ ...item, separation: 1 })), balanced).size).toBe(1);
+    expect(repeats(at([0, 0], [across, down], [0, 3]).map(item => ({ ...item, histogram })), strict).size).toBe(0);
+  });
+  it('compensates a small pan in a burst and in consecutively numbered files', () => {
+    const texture = Array.from({ length: 256 }, (_, i) => Math.sin(i * i + 7));
+    const shifted = texture.map((v, i) => i % 16 ? texture[i - 1] : v);
+    const pictures = [texture, shifted];
+    expect(repeats(at([0, 0.2], pictures), balanced).size).toBe(1);
+    expect(repeats(named(['IMG_55.jpg', 'IMG_56.jpg'], pictures), balanced).size).toBe(1);
+    expect(repeats(at([0, 4], pictures), balanced).size).toBe(0);
+    expect(repeats(at([0, 0.2], pictures), conservative).size).toBe(0);
+  });
+  it('keeps a strong local change against the same background, but ignores tiny fluctuations', () => {
+    const change = (delta: number) => across.map((v, i) => i % 32 < 4 && Math.floor(i / 32) < 4 ? v + delta : v);
+    expect(repeats(at([0, 0], [across, change(24)]), balanced).size).toBe(0);
+    expect(repeats(at([0, 0], [across, change(0.1)]), balanced).size).toBe(1);
   });
   it('removes only frames that resemble the frame that stays, never through a third one', () => {
     // 0 resembles 1 and 1 resembles 2, but 0 and 2 are different pictures.

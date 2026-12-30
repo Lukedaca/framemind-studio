@@ -5,7 +5,7 @@ Engine `local-2.0` měří rozmazání hran v pixelech po celém záběru, obrys
 a vlastní technické metriky pro automatické označení ponechat, zkontrolovat nebo
 vyřadit. Stejný postup platí pro JPEG z libovolného fotoaparátu, telefon i vložený
 náhled RAW; značková metadata ostření se nečtou. Ruční rozhodnutí fotografa mají přednost.
-Návod odpovídá [vydání 0.3.0](releases/0.3.0.md). V editoru můžete podporovaný RAW
+Oproti [vydání 0.3.0](releases/0.3.0.md) se změnil výběr opakovaných záběrů. V editoru můžete podporovaný RAW
 vyvolat samostatně přes LibRaw. Výběr nadále pracuje s vloženým JPEG.
 
 ## Jak zohlednit vlastní záměr
@@ -142,8 +142,20 @@ pokračuje dalším nejlepším ze zbylých. Každý vyřazený snímek tak má 
   čísel v názvu souboru, včetně přechodu z 9999 na 0001. Studio na takové fotky upozorní, protože
   se tu mýlí častěji. Bez času i bez čísla v názvu opakování určit nejde.
 
-Kvalita je celkové skóre ze všech kritérií, případně i naučené osobní váhy. Když má podobný snímek
-hlavní objekt výrazně ostřejší (aspoň o 0,3 px na výstupu), zůstane on. Menší rozdíl nic neznamená.
+V režimech Auto, Vyvážený a Přísný se při těsném sledu záběrů může jako opakování označit
+i o něco méně podobný snímek. Rozhoduje rozdíl skóre v rámci sady a podobnost rozložení jasů.
+Když na snímku s vyšším skóre motiv hůř vystupuje z pozadí, rozdíl skóre tuto výhodu ztrácí.
+Do jedné sekundy nebo u sousedních čísel souborů Studio zkusí také malý posun záběru.
+Opatrný obě rozšíření vypíná. Různé fotografické záměry se vždy posuzují odděleně.
+
+V každém režimu Studio posuzuje dvojici jako odlišné záběry, když se většina výrazné změny
+soustředí do malého výřezu. Může tak zachovat odlišné gesto před stejnou tribunou.
+Porovnává zmenšený obraz a nerozpoznává výrazy, hráče ani míč. Jemný rozdíl mu může uniknout.
+Příklady významu jediného snímku ukazuje [výběr fotografů AP](https://apimagesblogtemp.squarespace.com/ap-the-shot/2022/8/2/split-second-editing-down-to-the-very-best).
+
+Pořadí určuje technické skóre a případné osobní váhy. Při shodě pomáhá hustota detailů
+v motivu oproti celému záběru. Když má podobný snímek hlavní objekt výrazně ostřejší
+(aspoň o 0,3 px na výstupu), dostane přednost. U záměrného pohybu se tato přednost vypíná.
 Snímek s technickou vadou ani ručně vyřazený okamžik nezastupuje: když snímek, který okamžik
 zastupoval, vyřadíte ručně, vrátí se jiný. Ručně rozhodnuté fotky a snímky se záměrem skládání
 se jako opakování nevyřazují. Originály na disku zůstávají beze změny.
@@ -152,23 +164,25 @@ se jako opakování nevyřazují. Originály na disku zůstávají beze změny.
 **P** nebo tlačítko **Prohodit** je vymění, stejně v detailu 1:1 (**Z**). Druhé stisknutí nebo
 Ctrl+Z výměnu vrátí. Ostatních okamžiků se výměna nedotkne.
 
-Jak blízké snímky se berou jako opakování, řídí **Přísnost**; Auto používá střední hodnotu.
-Archiv 26 zakázek, z toho 20 sportovních, 5 515 fotek, 767 vydaných, výstup 100 %, bez osobních vah,
-všechny s časem pořízení:
+Jak blízké snímky se berou jako opakování, řídí **Přísnost**. Auto používá střední hodnotu.
+Při přepočtu uložených měření z 26 zakázek (20 sportovních, 5 515 fotek, 767 vydaných)
+jsme pro všechny použili profil Sport, výstup 100 % a čas pořízení bez osobních vah.
+Stejný archiv sloužil i při ladění pravidel.
 
 | Přísnost | Vyřazeno celkem | Jednotlivé zakázky (nejméně / střed / nejvíc) | Vydaná fotka mezi vyřazenými | Zůstala vydaná fotka nebo snímek do 5 s od ní |
 |---|---|---|---|---|
-| Opatrný | 24 % | 5 / 20 / 40 % | 21 % | 99,9 % |
-| Auto | 37 % | 7 / 32 / 58 % | 32 % | 99,3 % |
-| Přísný | 47 % | 21 / 45 / 66 % | 42 % | 92 % |
+| Opatrný | 24,2 % | 5 / 21 / 40 % | 20,9 % | 99,9 % |
+| Auto | 39,4 % | 7 / 34 / 59 % | 33,6 % | 99,3 % |
+| Přísný | 49,0 % | 21 / 46 / 66 % | 43,9 % | 91,3 % |
 
-Když se u stejných fotek čas zakryje, vyřadí střední nastavení jako opakování 24 % sportovních a 34 %
-ostatních snímků. Vydaná fotka nebo snímek do 5 s od ní zůstane v 98 % a 84 % případů.
+Poslední sloupec měří jen časovou blízkost. Snímek pořízený o vteřinu později může ukazovat
+jinou situaci. Výsledky nelze přenést na sady bez času pořízení.
 
-Který ze sousedních záběrů téhož okamžiku fotograf nakonec vydá, se z měřených vlastností
-spolehlivě poznat nedá. Skóre to uhodlo zhruba v polovině dvojic, tedy jako náhoda. Výrazně
-ostřejší objekt měl vydaný snímek ve 32 ze 48 dvojic. Proto je vedle sebe vidět obojí a poslední slovo
-má fotograf.
+Pro porovnání s volbou fotografa umí `node scripts/culling-archive-replay.mjs --pairs`
+na lokálním archivu spočítat, jak často z dvojice zůstal právě vydaný záběr. Započítá
+jen dvojice s jedním vydaným snímkem. Jeden ponechaný snímek může zastupovat několik dalších.
+V režimu Auto zůstal vydaný snímek v 259 ze 485 takových dvojic. Před potvrzením výběru
+proto zkontrolujte důležité série.
 
 ## Opakovaný běh
 

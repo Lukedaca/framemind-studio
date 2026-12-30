@@ -5,7 +5,7 @@
 // A frame goes only when it resembles the frame that stays instead of it, never
 // through a third one, so every removal can be shown next to its counterpart.
 
-import type { CullingStrictnessLevel } from '../types';
+import type { CullingIntent, CullingStrictnessLevel } from '../types';
 
 export interface ThinItem {
   /** Capture time in ms. */
@@ -14,10 +14,14 @@ export interface ThinItem {
   name?: string;
   /** Combined quality, comparable within the shoot (standardized). */
   quality: number;
+  /** Detail density on the subject relative to the frame. */
+  separation?: number;
   /** Blur of the main subject in output pixels, when it was measured. */
   blur?: number;
   /** Small luminance picture of the frame. */
   luma?: ArrayLike<number>;
+  histogram?: number[];
+  intent?: CullingIntent;
   /** Decided by hand or part of a stack: never removed. */
   locked?: boolean;
 }
@@ -27,18 +31,13 @@ export interface RepeatLimit {
   seconds: number; unlike: number;
   /** Without it: unlikeness plus a growing cost of the gap between file numbers. */
   untimed: number;
+  adaptive?: boolean;
 }
-/**
- * Unlikeness is 0 for the same picture and 1 for an unrelated one. Measured on 26 shoots
- * (5,251 photos without defects, 757 delivered). Balanced removes 35 % in sport and 29 % elsewhere,
- * a delivered photo itself stays in 68 and 77 %, always with a frame like it within 5 s.
- * With the times hidden the untimed rule removes 24 and 34 % and keeps a frame within
- * 5 s of a delivered photo in 98 and 84 %.
- */
+/** Baseline unlikeness is 0 for the same picture and 1 for an uncorrelated one. */
 export const REPEAT_LIMIT: Record<CullingStrictnessLevel, RepeatLimit> = {
   conservative: { seconds: 5, unlike: 0.3, untimed: 0.2 },
-  balanced: { seconds: 5, unlike: 0.5, untimed: 0.3 },
-  strict: { seconds: 10, unlike: 0.6, untimed: 0.4 },
+  balanced: { seconds: 5, unlike: 0.5, untimed: 0.3, adaptive: true },
+  strict: { seconds: 10, unlike: 0.6, untimed: 0.4, adaptive: true },
 };
 const GAP_COST = 0.1;
 /**
@@ -57,6 +56,65 @@ function normalize(luma: ArrayLike<number> | undefined): Float32Array | null {
   const mean = out.reduce((s, v) => s + v, 0) / out.length;
   const sd = Math.sqrt(out.reduce((s, v) => s + (v - mean) ** 2, 0) / out.length) + 1e-6;
   return out.map(v => (v - mean) / sd);
+}
+
+// Compare the overlapping part after a small camera movement. Missing borders
+// count against the match, so an accidental small overlap cannot win.
+function shiftedSimilarity(p: Float32Array, q: Float32Array, dx: number, dy: number): number {
+  let pq = 0, pp = 0, qq = 0;
+  for (let y = Math.max(0, -dy); y < SIDE - Math.max(0, dy); y++) {
+    for (let x = Math.max(0, -dx); x < SIDE - Math.max(0, dx); x++) {
+      const a = p[y * SIDE + x], b = q[(y + dy) * SIDE + x + dx];
+      pq += a * b; pp += a * a; qq += b * b;
+    }
+  }
+  const overlap = (SIDE - Math.abs(dx)) * (SIDE - Math.abs(dy)) / p.length;
+  return pp && qq ? overlap * pq / Math.sqrt(pp * qq) : 0;
+}
+
+function sameMoment(a: ThinItem, b: ThinItem, p: Float32Array, q: Float32Array,
+  gap: number, timed: boolean, limit: RepeatLimit): boolean {
+  if ((a.intent ?? 'standard') !== (b.intent ?? 'standard')) return false;
+  const budget = timed ? limit.unlike : limit.untimed - GAP_COST * Math.log(Math.max(1, gap));
+  // The field or stage can be almost unchanged while a small part tells
+  // a different story. Keep both when one patch accounts for most of a
+  // visible change. The units are standard deviations of each picture.
+  let dot = 0, total = 0, peak = 0;
+  for (let y = 0; y < SIDE; y += 2) for (let x = 0; x < SIDE; x += 2) {
+    let patch = 0;
+    for (let row = y; row < y + 2; row++) {
+      const k = row * SIDE + x;
+      dot += p[k] * q[k] + p[k + 1] * q[k + 1];
+      patch += (p[k] - q[k]) ** 2 + (p[k + 1] - q[k + 1]) ** 2;
+    }
+    peak = Math.max(peak, patch);
+    total += patch;
+  }
+  if (peak >= 4 && peak > total / 2) return false;
+  const similarity = dot / p.length;
+  if (timed ? 1 - similarity <= budget : 1 - similarity < budget) return true;
+  if (!limit.adaptive || budget <= 0) return false;
+
+  // Only close neighbours get extra latitude. A larger quality gap within
+  // this shoot helps when the tone distributions also agree. Neither can
+  // replace a direct match of the two pictures.
+  const proximity = timed ? 1 / (1 + gap) : 1 / Math.max(1, gap);
+  const histA = a.histogram, histB = b.histogram;
+  const overlap = histA?.length === 16 && histB?.length === 16
+    ? histA.reduce((sum, v, i) => sum + Math.min(v, histB[i]), 0) : 0;
+  // When a higher technical score comes at the expense of separation
+  // from the background, do not relax the match on its strength.
+  const gapInQuality = a.quality - b.quality;
+  const conflict = a.separation !== undefined && b.separation !== undefined &&
+    gapInQuality * (a.separation - b.separation) < 0;
+  const advantage = conflict ? 0 : Math.tanh(Math.abs(gapInQuality));
+  const required = (1 - budget) / (1 + proximity * overlap * advantage);
+  if (similarity >= required) return true;
+  if (gap > 1) return false;
+  for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
+    if ((dx || dy) && shiftedSimilarity(p, q, dx, dy) >= required) return true;
+  }
+  return false;
 }
 
 /** Standard scores within the shoot; a constant or unknown value says nothing (0). */
@@ -95,14 +153,16 @@ export function repeats(items: ThinItem[], limit: RepeatLimit): Map<number, numb
     const line = frames.filter(f => pictures[f.i]), like: number[][] = line.map(() => []);
     const reach = timed ? limit.seconds : Math.exp(limit.untimed / GAP_COST);
     for (let a = 0; a < line.length; a++) for (let b = a + 1; b < line.length && line[b].at - line[a].at <= reach; b++) {
-      const p = pictures[line[a].i]!, q = pictures[line[b].i]!;
-      let dot = 0;
-      for (let k = 0; k < p.length; k++) dot += p[k] * q[k];
-      const unlike = 1 - dot / p.length;
-      if (timed ? unlike <= limit.unlike : unlike + GAP_COST * Math.log(Math.max(1, line[b].at - line[a].at)) < limit.untimed) { like[a].push(b); like[b].push(a); }
+      const i = line[a].i, j = line[b].i;
+      if (sameMoment(items[i], items[j], pictures[i]!, pictures[j]!, line[b].at - line[a].at, timed, limit)) {
+        like[a].push(b); like[b].push(a);
+      }
     }
     const item = (k: number) => items[line[k].i], open = line.map(() => true);
-    const order = line.map((_, k) => k).sort((a, b) => Number(!!item(b).locked) - Number(!!item(a).locked) || item(b).quality - item(a).quality || a - b);
+    const order = line.map((_, k) => k).sort((a, b) =>
+      Number(!!item(b).locked) - Number(!!item(a).locked) ||
+      item(b).quality - item(a).quality ||
+      (item(b).separation ?? 1) - (item(a).separation ?? 1) || a - b);
     for (const first of order) while (open[first]) {
       let stays = first;
       // The blur falls with every step, so this ends.

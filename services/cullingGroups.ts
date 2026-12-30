@@ -64,15 +64,20 @@ function markRepeats(files: UploadedFile[], map: Map<string, CullingResult>, gen
   // Defects and frames rejected by hand are already out and cannot stand in for a moment.
   const staying = files.flatMap(({ id, file }) => {
     const result = map.get(id);
-    return result?.engineVersion === CULLING_ENGINE_VERSION && result.analysisStatus === 'done' && getEffectiveDecision(result) !== 'reject' ? [{ id, name: file.name, result }] : [];
+    return result?.engineVersion === CULLING_ENGINE_VERSION && result.analysisStatus === 'done' &&
+      result.intent !== 'creative' && result.intent !== 'stack' && getEffectiveDecision(result) !== 'reject'
+      ? [{ id, name: file.name, result }] : [];
   });
   const scores = standardScores(staying.map(({ result }) => result.finalScore));
   const rows = staying.map(({ result }) => result.metrics.criteria?.values);
   const personal = rows.every(row => !!row) ? standardScores(rank(rows as Parameters<typeof rank>[0], profile)) : scores.map(() => 0);
   const removed = repeats(staying.map(({ id, name, result }, i) => ({
-    time: result.exif?.captureTimeMs, name, quality: scores[i] + personal[i], luma: result.metrics.signature?.luma,
-    blur: subjectBlur(result.metrics, result.target ?? 'full'),
-    locked: !!result.manualDecision || result.intent === 'stack' || (only && !only.has(id)),
+    time: result.exif?.captureTimeMs, name, luma: result.metrics.signature?.luma,
+    quality: scores[i] + personal[i],
+    separation: rows[i]?.subjectArea ? rows[i]?.clarity : undefined,
+    histogram: result.metrics.signature?.histogram, intent: result.intent,
+    blur: result.intent === 'motion' ? undefined : subjectBlur(result.metrics, result.target ?? 'full'),
+    locked: !!result.manualDecision || (only && !only.has(id)),
   })), REPEAT_LIMIT[mode === 'auto' ? 'balanced' : mode]);
   for (const [i, stays] of removed) {
     const { id, result } = staying[i];
