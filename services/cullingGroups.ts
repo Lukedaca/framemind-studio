@@ -2,6 +2,7 @@ import type { UploadedFile, CullingResult, CullingGenre, CullingOutputTarget, Cu
 import { CULLING_ENGINE_VERSION, getEffectiveDecision, recommendCullingStrictness, rescoreCullingResult, subjectBlur } from '../utils/cullingEngine';
 import { rank, type GenreProfile } from '../utils/cullingProfile';
 import { REPEAT_LIMIT, repeats, standardScores } from '../utils/cullingThin';
+import { moments } from '../utils/moments';
 import type { CullingSession } from './cullingSession';
 
 // The archive audit and interactive culling must use the same series and duplicate checks.
@@ -64,15 +65,37 @@ function markRepeats(files: UploadedFile[], map: Map<string, CullingResult>, gen
   // Defects and frames rejected by hand are already out and cannot stand in for a moment.
   const staying = files.flatMap(({ id, file }) => {
     const result = map.get(id);
-    return result?.engineVersion === CULLING_ENGINE_VERSION && result.analysisStatus === 'done' && getEffectiveDecision(result) !== 'reject' ? [{ id, name: file.name, result }] : [];
+    return result?.engineVersion === CULLING_ENGINE_VERSION && result.analysisStatus === 'done' &&
+      result.intent !== 'creative' && result.intent !== 'stack' && getEffectiveDecision(result) !== 'reject'
+      ? [{ id, name: file.name, result }] : [];
   });
   const scores = standardScores(staying.map(({ result }) => result.finalScore));
   const rows = staying.map(({ result }) => result.metrics.criteria?.values);
-  const personal = rows.every(row => !!row) ? standardScores(rank(rows as Parameters<typeof rank>[0], profile)) : scores.map(() => 0);
+  // An older photo without criteria must not disable the profile for the whole shoot.
+  const personal = profile ? standardScores(rank(rows, profile).map((score, i) => rows[i] ? score : NaN)) : scores.map(() => 0);
+  // Use the sequence before thinning. A frame outside the shortlist can
+  // still show how the action developed. A learned profile takes precedence.
+  const action = new Map<string, number>();
+  if (genre === 'sport' && !profile && (mode === 'auto' || mode === 'balanced')) {
+    const sequence = files.filter(({ id }) => {
+      const r = map.get(id);
+      return r?.engineVersion === CULLING_ENGINE_VERSION && r.analysisStatus === 'done' &&
+        (r.intent ?? 'standard') === 'standard' && r.manualDecision !== 'reject';
+    });
+    for (const group of moments(sequence, map)) {
+      for (const frame of group.ranked) action.set(frame.file.id, frame.action);
+    }
+  }
   const removed = repeats(staying.map(({ id, name, result }, i) => ({
-    time: result.exif?.captureTimeMs, name, quality: scores[i] + personal[i], luma: result.metrics.signature?.luma,
-    blur: subjectBlur(result.metrics, result.target ?? 'full'),
-    locked: !!result.manualDecision || result.intent === 'stack' || (only && !only.has(id)),
+    time: result.exif?.captureTimeMs, name, luma: result.metrics.signature?.luma,
+    quality: scores[i] + personal[i],
+    needsReview: result.decision === 'review',
+    separation: rows[i]?.subjectArea ? rows[i]?.clarity : undefined,
+    sport: action.has(id) && Number.isFinite(rows[i]?.subjectSharpness)
+      ? { detail: rows[i]!.subjectSharpness, action: action.get(id)! } : undefined,
+    histogram: result.metrics.signature?.histogram, intent: result.intent,
+    blur: result.intent === 'motion' ? undefined : subjectBlur(result.metrics, result.target ?? 'full'),
+    locked: !!result.manualDecision || (only && !only.has(id)),
   })), REPEAT_LIMIT[mode === 'auto' ? 'balanced' : mode]);
   for (const [i, stays] of removed) {
     const { id, result } = staying[i];

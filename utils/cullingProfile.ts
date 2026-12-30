@@ -31,15 +31,17 @@ export const emptyProfile = (): CullingProfile => ({ version: CRITERIA_VERSION, 
  * Criteria are compared within the shoot: light, venue and lens differ between
  * shoots, the photographer's preference among frames of one shoot does not.
  */
-export function standardize(rows: Record<Criterion, number>[]): number[][] {
+export function standardize(rows: (Record<string, number> | undefined)[]): number[][] {
   const z = rows.map(() => new Array<number>(CRITERIA.length).fill(0));
   CRITERIA.forEach((key, k) => {
-    const values = rows.map(r => r[key]).filter(Number.isFinite);
+    const values = rows.map(r => r?.[key] ?? NaN).filter(Number.isFinite);
     if (values.length < 2) return;
     const mean = values.reduce((s, v) => s + v, 0) / values.length;
     const sd = Math.sqrt(values.reduce((s, v) => s + (v - mean) ** 2, 0) / values.length);
     if (sd < 1e-9) return;
-    rows.forEach((r, i) => { z[i][k] = Number.isFinite(r[key]) ? Math.max(-5, Math.min(5, (r[key] - mean) / sd)) : 0; });
+    rows.forEach((r, i) => {
+      if (r && Number.isFinite(r[key])) z[i][k] = Math.max(-5, Math.min(5, (r[key] - mean) / sd));
+    });
   });
   return z;
 }
@@ -92,7 +94,7 @@ export function learn(shoots: ShootCriteria[], previous?: GenreProfile, options:
 }
 
 /** Score per photo of one shoot (higher = closer to the photographer's eye). */
-export function rank(rows: Record<Criterion, number>[], profile: GenreProfile | undefined): number[] {
+export function rank(rows: (Record<string, number> | undefined)[], profile: GenreProfile | undefined): number[] {
   if (!profile || profile.weights.length !== CRITERIA.length) return rows.map(() => 0);
   return standardize(rows).map(z => z.reduce((s, v, k) => s + v * profile.weights[k], 0));
 }

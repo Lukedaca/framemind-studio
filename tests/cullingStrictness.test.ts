@@ -13,6 +13,8 @@ import {
 } from '../utils/cullingEngine';
 import { readMetrics, summarizeNativeSamples } from '../utils/cullingMetrics';
 import { REPEAT_LIMIT, repeats } from '../utils/cullingThin';
+import { CRITERIA } from '../utils/cullingCriteria';
+import type { GenreProfile } from '../utils/cullingProfile';
 import { summarizeOptics, type MeasuredTile } from '../utils/cullingOptics';
 
 const WIDTH = 128;
@@ -371,10 +373,11 @@ describe('repeated moments', () => {
   // Six moments ten minutes apart, three frames each.
   const shoot = (change: Record<number, Partial<CullingResult>> = {}, blur: Record<number, number> = {}) =>
     Object.fromEntries(Array.from({ length: 18 }, (_, i) => [String(i), { ...frame(Math.floor(i / 3) * 600 + i % 3, blur[i]), ...change[i] }]));
-  const run = async (results: Record<string, CullingResult>) => {
+  const run = async (results: Record<string, CullingResult>, profile?: GenreProfile,
+    mode: CullingStrictnessLevel | 'auto' = 'balanced', genre: 'sport' | 'other' = 'sport') => {
     const map = new Map(Object.entries(results)), files = Object.keys(results).map(id => ({ id, file: { name: id + '.jpg' } }) as UploadedFile);
     const session = { verifyDuplicate: async () => false, group: async () => new Map() } as unknown as CullingSession;
-    await applySimilarity(files, map, session, 'sport', 'full', 'balanced');
+    await applySimilarity(files, map, session, genre, 'full', mode, undefined, undefined, profile);
     return map;
   };
   const out = (map: Map<string, CullingResult>) => [...map].filter(([, r]) => getEffectiveDecision(r) === 'reject').map(([id]) => Number(id));
@@ -430,6 +433,57 @@ describe('repeated moments', () => {
     const map = await run(shoot({ 3: { manualDecision: 'keep' }, 4: { manualDecision: 'review' }, 5: { manualDecision: 'keep' }, 6: { intent: 'stack' }, 7: { intent: 'stack' } }));
     for (const id of ['3', '4', '5', '6', '7']) expect(map.get(id)!.reasons).not.toContain('cull_reason_series_extra');
   });
+
+  it('does not use a protected frame or a different intent to replace a standard shot', async () => {
+    const map = await run(shoot({ 0: { intent: 'creative' }, 1: { intent: 'stack' }, 3: { intent: 'motion' } }));
+    for (const id of ['0', '1', '2', '3']) expect(map.get(id)?.repeatOf).toBeUndefined();
+    expect(out(map).filter(i => i < 6)).toHaveLength(1);
+  });
+
+  it('uses subject separation to break a technical tie and respects a manual keeper', async () => {
+    const values = (clarity: number): CullingMetrics => ({
+      ...frame(0).metrics, criteria: { version: 1, values: { clarity, subjectArea: 0.2 } },
+    });
+    const pair = { a: { ...frame(0), metrics: values(1) }, b: { ...frame(0), metrics: values(2) } };
+    expect((await run(pair)).get('a')?.repeatOf).toBe('b');
+    const manual = await run({ ...pair, a: { ...pair.a, manualDecision: 'keep' } });
+    expect(manual.get('b')?.repeatOf).toBe('a');
+  });
+
+  it('uses the paired comparison only for standard sport in Auto and Balanced', async () => {
+    const first = frame(0), second = frame(0.2);
+    first.metrics.exposureScore = 1;
+    second.metrics.exposureScore = 0.75;
+    first.metrics.criteria = { version: 1, values: { clarity: 1, subjectArea: 0.2, subjectSharpness: 1 } };
+    second.metrics.criteria = { version: 1, values: { clarity: 2, subjectArea: 0.2, subjectSharpness: 2 } };
+    const pair = { first, second };
+    for (const mode of ['auto', 'balanced'] as const) {
+      const results = await run(pair, undefined, mode);
+      expect(results.get('first')!.finalScore).toBeGreaterThan(results.get('second')!.finalScore);
+      expect(results.get('first')?.repeatOf).toBe('second');
+    }
+    for (const mode of ['strict', 'conservative'] as const)
+      expect((await run(pair, undefined, mode)).get('second')?.repeatOf).toBe('first');
+    expect((await run(pair, undefined, 'auto', 'other')).get('second')?.repeatOf).toBe('first');
+    const motion = await run({ first: { ...first, intent: 'motion' }, second: { ...second, intent: 'motion' } });
+    expect(motion.get('second')?.repeatOf).toBe('first');
+  });
+
+  it('keeps the photographer’s preferences when a different photo has no criteria', async () => {
+    const measured = (clarity: number, brightness: number) => {
+      const r = frame(0);
+      r.metrics.criteria = { version: 1, values: { clarity, brightness, subjectArea: 0.2, subjectSharpness: clarity } };
+      return r;
+    };
+    const older = frame(60);
+    delete older.metrics.criteria;
+    const shoot = { a: measured(1, 200), older, b: measured(2, 100) };
+    const profile = { weights: CRITERIA.map(k => Number(k === 'brightness')), shoots: 1, pairs: 10 };
+    expect((await run(shoot)).get('a')?.repeatOf).toBe('b');
+    const personalized = await run(shoot, profile);
+    expect(personalized.get('b')?.repeatOf).toBe('a');
+    expect(personalized.get('older')?.repeatOf).toBeUndefined();
+  });
 });
 
 describe('repeats', () => {
@@ -444,9 +498,55 @@ describe('repeats', () => {
     expect([...repeats(at([0, 1], undefined, [1, -1]), balanced)]).toEqual([[1, 0]]);
     expect([...repeats(at([0, 1], undefined, [-1, 1]), balanced)]).toEqual([[0, 1]]);
   });
+  it('breaks a score tie in favour of a clear keeper before considering separation', () => {
+    const pair = at([0, 0]).map((item, i) => ({ ...item, needsReview: i === 0, separation: 2 - i }));
+    expect([...repeats(pair, balanced)]).toEqual([[0, 1]]);
+  });
+  it('compares sports frames on detail, separation, action and quality only within direct matches', () => {
+    const pair = at([0, 0.2], undefined, [1, 0]).map((frame, i) => ({
+      ...frame, separation: 1 + i, sport: { detail: 1 + i, action: i },
+    }));
+    expect([...repeats(pair, balanced)]).toEqual([[0, 1]]);
+    expect([...repeats([{ ...pair[0], locked: true }, pair[1]], balanced)]).toEqual([[1, 0]]);
+    expect([...repeats([{ ...pair[0], blur: 0.5 }, { ...pair[1], blur: 1 }], balanced)]).toEqual([[1, 0]]);
+    expect(repeats([pair[0], { ...pair[1], luma: down }], balanced).size).toBe(0);
+  });
+  it('does not let a large change alone overrule an otherwise stronger frame', () => {
+    const pair = at([0, 1], undefined, [1, 0]).map((frame, i) => ({
+      ...frame, separation: 2 - i, sport: { detail: 2 - i, action: i },
+    }));
+    expect([...repeats(pair, balanced)]).toEqual([[1, 0]]);
+  });
   it('keeps a different picture taken a second later and the same picture taken later', () => {
     expect(repeats(at([0, 1], [across, down]), balanced).size).toBe(0);
     expect(repeats(at([0, 300]), strict).size).toBe(0);
+  });
+  it('considers the quality gap together with timing and tone, never on its own', () => {
+    const histogram = Array(16).fill(1 / 16);
+    const pair = (gap: number, quality: number) => at([0, gap], [across, turned(0.62)], [0, quality])
+      .map(item => ({ ...item, histogram }));
+    expect([...repeats(pair(0, 2), balanced)]).toEqual([[0, 1]]);
+    expect(repeats(pair(0, 0), balanced).size).toBe(0);
+    expect(repeats(pair(5, 2), balanced).size).toBe(0);
+    expect(repeats(pair(0, 2), conservative).size).toBe(0);
+    const conflicting = pair(0, 2).map((item, i) => ({ ...item, separation: 2 - i }));
+    expect(repeats(conflicting, balanced).size).toBe(0);
+    expect(repeats(conflicting.map(item => ({ ...item, separation: 1 })), balanced).size).toBe(1);
+    expect(repeats(at([0, 0], [across, down], [0, 3]).map(item => ({ ...item, histogram })), strict).size).toBe(0);
+  });
+  it('compensates a small pan in a burst and in consecutively numbered files', () => {
+    const texture = Array.from({ length: 256 }, (_, i) => Math.sin(i * i + 7));
+    const shifted = texture.map((v, i) => i % 16 ? texture[i - 1] : v);
+    const pictures = [texture, shifted];
+    expect(repeats(at([0, 0.2], pictures), balanced).size).toBe(1);
+    expect(repeats(named(['IMG_55.jpg', 'IMG_56.jpg'], pictures), balanced).size).toBe(1);
+    expect(repeats(at([0, 4], pictures), balanced).size).toBe(0);
+    expect(repeats(at([0, 0.2], pictures), conservative).size).toBe(0);
+  });
+  it('keeps a strong local change against the same background, but ignores tiny fluctuations', () => {
+    const change = (delta: number) => across.map((v, i) => i % 32 < 4 && Math.floor(i / 32) < 4 ? v + delta : v);
+    expect(repeats(at([0, 0], [across, change(24)]), balanced).size).toBe(0);
+    expect(repeats(at([0, 0], [across, change(0.1)]), balanced).size).toBe(1);
   });
   it('removes only frames that resemble the frame that stays, never through a third one', () => {
     // 0 resembles 1 and 1 resembles 2, but 0 and 2 are different pictures.
