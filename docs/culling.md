@@ -153,7 +153,16 @@ soustředí do malého výřezu. Může tak zachovat odlišné gesto před stejn
 Porovnává zmenšený obraz a nerozpoznává výrazy, hráče ani míč. Jemný rozdíl mu může uniknout.
 Příklady významu jediného snímku ukazuje [výběr fotografů AP](https://apimagesblogtemp.squarespace.com/ap-the-shot/2022/8/2/split-second-editing-down-to-the-very-best).
 
-Pořadí určuje technické skóre a případné osobní váhy. Při shodě má přednost snímek
+**Sport v režimu Auto a Vyvážený** při běžném technickém výběru bez naučeného profilu
+porovnává každou dvojici přímo podobných záběrů. Sleduje celkové skóre, sílu detailu
+po zohlednění šumu, oddělení motivu od pozadí a změnu obrazu před snímkem a po něm.
+Každé hledisko má stejný hlas, shoda nedává bod ani jedné straně. Přednost má fotka,
+která vyhrála víc takových porovnání. Pohyb fotoaparátu může výsledek ovlivnit.
+Volba vlivu pohybu v panelu doporučení se dál týká jen doporučení.
+
+Při remíze a v ostatních režimech rozhoduje technické skóre a případné osobní váhy.
+Chybějící měření osobních kritérií u starší fotky nevyřadí profil u ostatních.
+Při shodě skóre má přednost snímek
 bez důvodu ke kontrole, potom pomáhá hustota detailů
 v motivu oproti celému záběru. Když má podobný snímek hlavní objekt výrazně ostřejší
 (aspoň o 0,3 px na výstupu), dostane přednost. U záměrného pohybu se tato přednost vypíná.
@@ -173,7 +182,7 @@ Stejný archiv sloužil i při ladění pravidel.
 | Přísnost | Vyřazeno celkem | Jednotlivé zakázky (nejméně / střed / nejvíc) | Vydaná fotka mezi vyřazenými | Zůstala vydaná fotka nebo snímek do 5 s od ní |
 |---|---|---|---|---|
 | Opatrný | 24,3 % | 5 / 21 / 40 % | 20,6 % | 99,9 % |
-| Auto | 39,5 % | 7 / 34 / 59 % | 33,6 % | 99,3 % |
+| Auto | 39,9 % | 7 / 34 / 60 % | 32,7 % | 99,5 % |
 | Přísný | 49,0 % | 21 / 46 / 66 % | 43,7 % | 91,4 % |
 
 Poslední sloupec měří jen časovou blízkost. Snímek pořízený o vteřinu později může ukazovat
@@ -182,7 +191,7 @@ jinou situaci. Výsledky nelze přenést na sady bez času pořízení.
 Pro porovnání s volbou fotografa umí `node scripts/culling-archive-replay.mjs --pairs`
 na lokálním archivu spočítat, jak často z dvojice zůstal právě vydaný záběr. Započítá
 jen dvojice s jedním vydaným snímkem. Jeden ponechaný snímek může zastupovat několik dalších.
-V režimu Auto zůstal vydaný snímek v 262 ze 488 takových dvojic. Před potvrzením výběru
+V režimu Auto zůstal vydaný snímek v 272 ze 488 takových dvojic. Před potvrzením výběru
 proto zkontrolujte důležité série.
 
 ## Opakovaný běh

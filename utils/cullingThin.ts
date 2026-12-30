@@ -17,6 +17,8 @@ export interface ThinItem {
   needsReview?: boolean;
   /** Detail density on the subject relative to the frame. */
   separation?: number;
+  /** Evidence for choosing among already matched sports frames, never for grouping. */
+  sport?: { detail: number; action: number };
   /** Blur of the main subject in output pixels, when it was measured. */
   blur?: number;
   /** Small luminance picture of the frame. */
@@ -149,6 +151,16 @@ function lines(items: ThinItem[]): Line[] {
   return [timed, ...series.values()].map(line => ({ ...line, frames: line.frames.sort((a, b) => a.at - b.at || a.i - b.i) }));
 }
 
+// Compare only direct alternatives. A strong value on one scale cannot
+// drown out agreement on the others. Ties leave the existing order intact.
+function winsComparison(a: ThinItem, b: ThinItem): boolean {
+  if (!a.sport || !b.sport) return false;
+  const separation = a.separation === undefined || b.separation === undefined
+    ? 0 : Math.sign(a.separation - b.separation);
+  return Math.sign(a.quality - b.quality) + separation +
+    Math.sign(a.sport.detail - b.sport.detail) + Math.sign(a.sport.action - b.sport.action) > 0;
+}
+
 /** The frames that only repeat a moment: removed index -> index of the frame that stays. */
 export function repeats(items: ThinItem[], limit: RepeatLimit): Map<number, number> {
   const removed = new Map<number, number>(), pictures = items.map(item => normalize(item.luma));
@@ -162,8 +174,11 @@ export function repeats(items: ThinItem[], limit: RepeatLimit): Map<number, numb
       }
     }
     const item = (k: number) => items[line[k].i], open = line.map(() => true);
+    const wins = like.map((others, k) => item(k).sport
+      ? others.reduce((n, j) => n + Number(winsComparison(item(k), item(j))), 0) : 0);
     const order = line.map((_, k) => k).sort((a, b) =>
       Number(!!item(b).locked) - Number(!!item(a).locked) ||
+      wins[b] - wins[a] ||
       item(b).quality - item(a).quality ||
       Number(!!item(a).needsReview) - Number(!!item(b).needsReview) ||
       (item(b).separation ?? 1) - (item(a).separation ?? 1) || a - b);
